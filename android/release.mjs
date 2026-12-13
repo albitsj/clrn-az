@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { readDeploymentRecord } from '../scripts/staging-deployment.mjs';
+import { legacyReleaseRepository, readDeploymentRecord } from '../scripts/staging-deployment.mjs';
 
 export const applicationId = 'com.ac.laiwanDev';
 export const packageName = 'android-staging.apk';
@@ -61,6 +61,10 @@ export async function readVerifiedBuild(directory) {
   const deployment = readDeploymentRecord(resolve(directory, '../../../deployments/staging.json'));
   const information = JSON.parse(await readFile(`${directory}/build-info.json`, 'utf8'));
   const release = JSON.parse(await readFile(`${directory}/release.json`, 'utf8'));
+  const { release_repository = legacyReleaseRepository } = release;
+  if (release_repository !== deployment.release_repository) {
+    throw new Error('本地 APK 来自其他 Release 仓库，请重新下载。');
+  }
   validateBuildInformation(information, validateRelease(release, deployment.release_tag), deployment.sha);
   await verifyPackage(`${directory}/${packageName}`, information);
   return information;

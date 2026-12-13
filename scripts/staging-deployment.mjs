@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-const legacyReleaseRepository = 'kevinanew/clrn';
+export const legacyReleaseRepository = 'kevinanew/clrn';
 const releaseRepositories = new Set([legacyReleaseRepository, 'albitsj/clrn-az']);
 
 /**

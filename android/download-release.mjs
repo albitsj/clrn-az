@@ -21,7 +21,8 @@ try {
   const information = validateBuildInformation(JSON.parse(await readFile(join(temporary, 'build-info.json'), 'utf8')),
     release, deployment.sha);
   await verifyPackage(join(temporary, packageName), information);
-  await writeFile(join(temporary, 'release.json'), `${JSON.stringify(release, null, 2)}\n`);
+  const cachedRelease = { ...release, release_repository: deployment.release_repository };
+  await writeFile(join(temporary, 'release.json'), `${JSON.stringify(cachedRelease, null, 2)}\n`);
   await rm(join(directory, 'current'), { recursive: true, force: true });
   await rename(temporary, join(directory, 'current'));
   console.log(`已验证 ${release.tag_name}，应用提交 ${information.applicationCommit}，SHA-256 ${information.package.sha256}`);

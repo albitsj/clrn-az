@@ -79,12 +79,19 @@ test('运行前以部署记录为唯一版本来源，拒绝缓存旧包并接�
     await writeFile(join(directory, packageName), content);
     assert.deepEqual(await readVerifiedBuild(directory), information);
 
+    const migratedDeployment = { ...deployment, release_repository: 'albitsj/clrn-az' };
+    await writeFile(deploymentFile, JSON.stringify(migratedDeployment));
+    await assert.rejects(readVerifiedBuild(directory), /其他 Release 仓库/);
+    const migratedRelease = { ...release, release_repository: migratedDeployment.release_repository };
+    await writeFile(join(directory, 'release.json'), JSON.stringify(migratedRelease));
+    assert.deepEqual(await readVerifiedBuild(directory), information);
+
     const next = { ...information, applicationCommit: 'a'.repeat(40), buildNumber: 7188,
       releaseTag: `android-staging-7188-${'a'.repeat(12)}` };
-    await writeFile(deploymentFile, JSON.stringify({ ...deployment,
+    await writeFile(deploymentFile, JSON.stringify({ ...migratedDeployment,
       sha: next.applicationCommit, release_tag: next.releaseTag }));
     await assert.rejects(readVerifiedBuild(directory), /无效/);
-    await writeFile(join(directory, 'release.json'), JSON.stringify({ ...release, tag_name: next.releaseTag }));
+    await writeFile(join(directory, 'release.json'), JSON.stringify({ ...migratedRelease, tag_name: next.releaseTag }));
     await assert.rejects(readVerifiedBuild(directory), /不匹配/);
     await writeFile(join(directory, 'build-info.json'), JSON.stringify(next));
     assert.deepEqual(await readVerifiedBuild(directory), next);
