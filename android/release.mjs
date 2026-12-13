@@ -4,7 +4,6 @@ import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { readDeploymentRecord } from '../scripts/staging-deployment.mjs';
 
-export const releaseRepository = 'kevinanew/clrn';
 export const applicationId = 'com.ac.laiwanDev';
 export const packageName = 'android-staging.apk';
 const releasePattern = /^android-staging-(\d+)-([a-f0-9]{12})$/;

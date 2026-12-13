@@ -65,9 +65,10 @@ test('附件串行下载，安装包断线重试覆盖残片且保留已完成�
   const directory = mkdtempSync(join(tmpdir(), 'clrn-download-test-'));
   const names = [];
   const tag = 'android-staging-300001001-69f9251d3b5f';
+  const deployment = { release_tag: tag, release_repository: 'albitsj/clrn-az' };
   const execute = context.mock.fn((command, args, options) => {
     assert.equal(command, 'gh');
-    assert.deepEqual(args.slice(0, 5), ['release', 'download', tag, '--repo', 'kevinanew/clrn']);
+    assert.deepEqual(args.slice(0, 5), ['release', 'download', tag, '--repo', 'albitsj/clrn-az']);
     assert.deepEqual(args.slice(5, 7), ['--dir', directory]);
     assert.deepEqual(options.stdio, ['ignore', 'pipe', 'pipe']);
     assert.equal(args.at(-1), '--clobber', '重试必须覆盖当前失败附件，不能复用残片');
@@ -86,7 +87,7 @@ test('附件串行下载，安装包断线重试覆盖残片且保留已完成�
     return '';
   });
   try {
-    await downloadReleaseAssets(tag, directory, { execute, wait: context.mock.fn(), report: context.mock.fn() });
+    await downloadReleaseAssets(deployment, directory, { execute, wait: context.mock.fn(), report: context.mock.fn() });
     assert.deepEqual(names, ['build-info.json', 'android-staging.apk', 'android-staging.apk']);
     assert.equal(readFileSync(join(directory, 'android-staging.apk'), 'utf8'), '完整安装包');
     assert.equal(readFileSync(join(directory, 'build-info.json'), 'utf8'), '已下载的构建信息');

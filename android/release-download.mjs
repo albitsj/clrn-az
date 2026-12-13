@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { setTimeout } from 'node:timers/promises';
-import { packageName, releaseRepository } from './release.mjs';
+import { packageName } from './release.mjs';
 
 const retryDelays = [3000, 6000, 12000, 24000, 30000];
 const temporaryFailure = /\bHTTP(?:\/\d(?:\.\d)?)?\s+(?:408|500|502|503|504)\b|\bEOF\b|\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN)\b|connection (?:reset|closed|aborted|refused)|(?:network|i\/o|TLS handshake) timeout|timed? out|no such host|temporary failure in name resolution|error connecting to|Egress is over the account limit/i;
@@ -57,13 +57,13 @@ async function retryGitHub(args, { execute, wait, report }) {
 
 /**
  * 串行下载固定版本的附件；仅覆盖正在重试的附件，保留此前已完成的文件。
- * @param tag - 部署记录指定并已校验的发布标签。
+ * @param deployment - 已校验的部署记录，包含发布仓库和标签。
  * @param directory - 本轮专用下载目录。
  * @param options - 传给只读请求的离线验证接口。
  */
-export async function downloadReleaseAssets(tag, directory, options) {
+export async function downloadReleaseAssets(deployment, directory, options) {
   for (const name of ['build-info.json', packageName]) {
-    await readGitHub(['release', 'download', tag, '--repo', releaseRepository,
+    await readGitHub(['release', 'download', deployment.release_tag, '--repo', deployment.release_repository,
       '--dir', directory, '--pattern', name, '--clobber'], options);
   }
 }

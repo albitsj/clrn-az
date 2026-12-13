@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
 
+const legacyReleaseRepository = 'kevinanew/clrn';
+const releaseRepositories = new Set([legacyReleaseRepository, 'albitsj/clrn-az']);
+
 /**
  * 校验应用流水线提交的部署记录。
  * @param record - 当前检出提交中的部署 JSON。
@@ -9,7 +12,11 @@ export function validateDeployment(record) {
   if (!validIdentity(record, match) || !validTimestamp(record.deployed_at)) {
     throw new Error('Android staging 部署记录无效或 Release 与应用提交不一致。');
   }
-  return record;
+  const { release_repository = legacyReleaseRepository } = record;
+  if (!releaseRepositories.has(release_repository)) {
+    throw new Error('Android staging 部署记录指定了不受支持的 Release 仓库。');
+  }
+  return { ...record, release_repository };
 }
 
 /**
