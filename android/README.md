@@ -85,19 +85,19 @@ node android/download-release.mjs
 ANDROID_SERIAL=emulator-5554 ANDROID_GROUP=guest ANDROID_LOCALE=en node scripts/with-test-account.mjs -- node android/run-visual.mjs
 ```
 
-下载器只读取当前提交的 `deployments/staging.json`，按其中的 `release_tag` 下载 `android-staging.apk`。下载后核对构建环境、应用标识、完整应用提交、架构、附件大小和 SHA-256；安装前再次校验部署记录与 APK，安装后检查版本。指定 Release 缺少附件会直接失败。每次报告附带 `build-info.json`，用于确认实际测试的应用提交。
+下载器只读取当前提交的 `deployments/staging.json`，按其中的 `release_repository` 和 `release_tag` 下载 `android-staging.apk`。旧记录缺少 `release_repository` 时，从原 `kevinanew/clrn` 下载。下载后核对构建环境、应用标识、完整应用提交、架构、附件大小和 SHA-256。安装前再次核对 APK 及来源仓库，部署记录切换仓库时必须重新下载。安装后检查版本。指定 Release 缺少附件会直接失败。每次报告附带 `build-info.json`，用于确认实际测试的应用提交。
 
 发布信息查询与附件下载遇到连接中断、域名解析失败、超时或 HTTP 408/500/502/503/504 时，分别等待 3、6、12、24、30 秒，最多尝试六次。两个附件串行下载，已完成的文件保留，失败附件重试时覆盖不完整文件；日志隐藏带签名的下载地址。认证、权限、附件缺失及最终完整性校验失败仍直接报错，不启动视觉测试。
 
 ## GitHub Actions
 
-工作流为 `Android Staging 视觉回归`，维护在 `albitsj/clrn-az` 的 `master`。应用仓库 master 完成 APK 上传及远端校验后，使用现有 Woodpecker 发布凭据向本仓库的 `deployments/staging.json` 提交记录：`environment`、`sha`、`deployed_at` 与 H5 协议一致，`release_tag` 锁定 APK。master 推送、PR、每日定时任务和手动任务都按当前检出提交的 JSON 下载标签，并核对 `build-info.json` 的完整应用提交。草稿 PR 只运行仓库检查，标记为可审查后再运行完整模拟器矩阵。
+工作流为 `Android Staging 视觉回归`，维护在 `albitsj/clrn-az` 的 `master`。应用仓库 master 完成 APK 上传及远端校验后，通过 GitHub Actions 向本仓库的 `deployments/staging.json` 写入 `environment`、`sha`、`deployed_at`、`release_repository` 和 `release_tag`。master 推送、PR、每日定时任务和手动任务都按当前检出提交的 JSON 下载标签，并核对 `build-info.json` 的完整应用提交。草稿 PR 只运行仓库检查，标记为可审查后再运行完整模拟器矩阵。
 
-APK 与构建信息继续发布到 **kevinanew/clrn 的公开 Release**，下载步骤使用内置 `github.token` 读取，不增加下载或 dispatch Secret。现有 Woodpecker `android_visual_staging_github_token` 需同时具备 CLRN 和 clrn-az 的 Contents 读写权限；不需要 Actions 写权限。Release 附注标签仍指向 CLRN master 的提交，应用提交记录在标签说明和 `build-info.json` 中。
+新 APK 与构建信息发布到 **albitsj/clrn-az Releases**，下载步骤使用内置 `github.token`。应用仓库的 `TEST_REPOSITORIES_TOKEN` 需要本仓库的 Contents 读写权限。Release 附注标签指向本仓库的 master 提交，应用提交记录在标签说明和 `build-info.json` 中。
 
 登录使用本仓库 `CLRN_CI_TEST_ACCOUNTS_V2`：固定选择新建 70 个 `clrnci261015001`–`clrnci261015070`，Web 使用老 30 个 `clrnci26100901`–`clrnci26100930`。八组乘三语的 24 个任务独占账号，同仓库不同轮次通过 `android-staging-account-<用户名>` 排队；跨仓库使用互不重叠的账号，不能依赖同名 concurrency 锁。补钻使用 `TESTING_API_TOKEN`。完整公开清单仍保留 100 个名称以阻止本机工具借用任一 CI 账号，Secret 只需包含安卓分区的 70 个账号。
 
-首次切换先合入 CLRN 的删除与账号分区 PR，等待旧账号任务结束，再合入本仓库并启用安卓回归，最后合入应用端通知。定时任务和网页手动入口要求本仓库默认分支为 master；仓库所有者需将初始 main 默认分支切换到 master。APK 发布、下载及 JSON 的 push 触发不依赖默认分支。已复制的 `deployments/staging.json` 指向迁移时现有的已发布 APK，之后由发布流水线维护。
+定时任务和网页手动入口要求本仓库默认分支为 master。APK 发布、下载及 JSON 的 push 触发不依赖默认分支。
 
 比较失败时，从工作流产物下载 HTML 报告、实际图、预期图和差异图。附件保留 14 天，不重复上传完整 APK。缺失基准会失败，不会自动接受新截图。
 
