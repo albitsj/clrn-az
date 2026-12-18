@@ -32,9 +32,11 @@ export async function texasPanelVariants(context: TexasContext): Promise<void> {
     await closeGameMask(device, 'buy-in-application-list');
   }
   await enableGameSetting(device, 'player-voice');
-  await replay(proxy, 'texas', room, { scene: 'audio' });
   await gameTap(device, 'texas-holdem-chat-button');
   await gameTap(device, '-in-game-chat-record-tab');
+  // 在聊天记录界面就绪且连接稳定后再发送一次性语音事件。
+  await gameConnected(device, 2_000);
+  await replay(proxy, 'texas', room, { scene: 'audio' });
   await gameReady(device, 'in-game-chat-audio-message-0');
   await capture('chat_audio_history', tableBackMasks);
   await gameTap(device, 'in-game-chat-barrage-switch');
