@@ -40,7 +40,6 @@ Node 仅启动 mitmdump、准备临时证书和模拟器流量、调用持有随
 | 接口/资源 | 目的、场景 | 决定及必要性 |
 | --- | --- | --- |
 | `*.freshchat.com` | 帮助页第三方客服脚本，避免无关外部脚本 | 保留中断；精确主机/子域匹配 |
-| `feedback.userreport.com` | 帮助页 WebView 静态背景 | 保留空 HTML，限 GET |
 | GET `/public/v10/profile/country` | 游客登录/认证页固定中国区号 | 保留 `86`；原 localStorage 区号写入无原生调用，随浏览器适配器删除 |
 | GET `/v2/room/disallow-rule/reminder` | 普通视觉页无维护提醒，避免无关登出 | 保留禁用提醒夹具；不作用于真实登录接口 |
 | GET `/public/v1/hall_matching/available.json` | 大厅公共牌局版本 | 保留 v3，避免全局超时弹窗污染页面 |
