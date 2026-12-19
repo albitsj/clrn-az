@@ -22,15 +22,7 @@ export const pages: SignedInPageDef[] = [
     tabTestId: 'settings-tab',
     navClickTestIds: ['contact-us'],
     visualReadySelector: '[data-testid="online-service-button"]',
-  },
-  {
-    // 联系我们 → 意见反馈（第三方 UserReport 已在 pageSetup mock 成空白页）
-    label: 'signed_in_feedback',
-    viewports: ['mobile'],
-    tabTestId: 'settings-tab',
-    navClickTestIds: ['contact-us', 'feedback-button'],
-    visualReadySelector: '[data-testid="feedback-user-report-screen"]',
-    hideSelectors: ['[data-testid="loading-indicator"]'],
+    visualGoneSelector: '[data-testid="feedback-button"]',
   },
   {
     label: 'signed_in_share_app',
