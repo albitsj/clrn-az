@@ -19,8 +19,6 @@ def load(name):
 
 GOODS = load('shop-goods.json')
 HALLS = {game: load(f'hall-matching-{game}.json') for game in ('texas-holdem', 'zhajinhua')}
-FEEDBACK = ('<!DOCTYPE html><html><head><meta charset="utf-8"></head>'
-            '<body style="margin:0;background:#f5f5f5"></body></html>')
 COMMON_ROUTES = (
     (r'/v\d+/alipay_order/goods', GOODS),
     (r'/v11/wallet/[^/]+/currency/(coin|diamond)/statement', {'statements': []}),
@@ -59,10 +57,6 @@ def route_payload(result):
 
 def is_chat(host):
     return host == 'freshchat.com' or host.endswith('.freshchat.com')
-
-
-def is_feedback(request):
-    return request.host == 'feedback.userreport.com' and request.method == 'GET'
 
 
 def blocks_payment(request):
@@ -113,15 +107,10 @@ class VisualFixtures:
     def third_party_handler(self, request):
         if is_chat(request.host):
             return self.kill_chat
-        if is_feedback(request):
-            return self.feedback
         return self.staging_request
 
     def kill_chat(self, flow):
         flow.kill()
-
-    def feedback(self, flow):
-        flow.response = http.Response.make(200, FEEDBACK.encode(), {'Content-Type': 'text/html; charset=utf-8'})
 
     def request(self, flow):
         if flow.request.method in ('OPTIONS', 'CONNECT'):
