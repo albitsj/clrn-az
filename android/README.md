@@ -119,6 +119,28 @@ ANDROID_SERIAL=emulator-5554 ANDROID_GROUP=guest ANDROID_LOCALE=en node scripts/
 
 正式基准必须来自固定的 x86_64 CI 环境，并逐图检查。reference 产物会同时携带仓库已有图片，因此只能接收该轮实际通过的场景，不能将整个目录直接覆盖到仓库。更新后必须另跑 compare；基准生成成功不代表回归比较通过。
 
+### UserReport 用户反馈下架复核（应用 #7388）
+
+本轮使用正式 Android Staging APK `android-staging-300027801-69db28cd3571`，应用提交
+`69db28cd35714fd7c1d14b1fa48b9ef8ac14e441`，APK SHA-256
+`c8cec2e58cb971c5aea74e523f5de35fc2500feec2b51b57ae0f589add5cfb1f`。
+该构建包含 [应用 PR #7389](https://github.com/kevinanew/laiwan_react_native/pull/7389) 的功能移除提交。
+
+[三语 reference](https://github.com/albitsj/clrn-az/actions/runs/50531260921) 固定测试提交
+`13a16d37cbd37d01c187fb2adc4c8d4ba4f9b9c1`，只运行 `signed_in_contact_us`。
+英语、简体中文、繁体中文各 1 项首次通过，无重试、失败或跳过，报告的构建身份一致。
+逐图比对历史基准后确认 FAQ 和在线客服入口完整，原问题反馈行消失，在线客服行上移。
+以下 720×1280 PNG 直接取自各通过用例同名截图附件，保持原始字节，无裁切、拼接或重编码。
+
+| 新基准 | SHA-256 |
+| --- | --- |
+| `en-signed-in-contact-us.png` | `00a45eb1124bc939e28cb269d0ac6a26cccc3e506d74293c34a1b11ddaf50f58` |
+| `zh-Hans-signed-in-contact-us.png` | `b2e359501202837ce86751cf0027075ea04593574bcc8fc1ae3992e5699856ac` |
+| `zh-Hant-signed-in-contact-us.png` | `727e748ac3172cececee9ed672f8862949653c53d9c920bcdd44235c13e0c88b` |
+
+退出 UserReport 的三张旧反馈页基准已删除，其他场景及基准保持原样。客服用例在截图前验证
+FAQ 与在线客服按钮可见且反馈入口已消失，继续采用原有稳定等待与 0.5% 像素容差。
+
 ### 视频功能下线复核（#79）
 
 本轮采集固定 APK 为 `android-staging-300004701-2d714b4761fd`，应用提交
