@@ -141,6 +141,28 @@ ANDROID_SERIAL=emulator-5554 ANDROID_GROUP=guest ANDROID_LOCALE=en node scripts/
 退出 UserReport 的三张旧反馈页基准已删除，其他场景及基准保持原样。客服用例在截图前验证
 FAQ 与在线客服按钮可见且反馈入口已消失，继续采用原有稳定等待与 0.5% 像素容差。
 
+### 已合并国家地区排序修复的基准同步（应用 #7411）
+
+应用 [PR #7413](https://github.com/kevinanew/laiwan_react_native/pull/7413) 已按本地化国家名称
+修复国家/地区选择器分组和排序。该变更已随应用 Staging APK
+`android-staging-300027801-69db28cd3571` 发布。Android master 实际
+[回归 50531155193](https://github.com/albitsj/clrn-az/actions/runs/50531155193)
+以及本 PR 的 [全量回归 50534062644](https://github.com/albitsj/clrn-az/actions/runs/50534062644)
+均发现旧区号列表基准与已确认修复的实际排序不符。应用原 Issue 已完成 H5 验收，Android
+测试仓库没有该变更的配套 PR。
+
+[三语定向 reference 50535685844](https://github.com/albitsj/clrn-az/actions/runs/50535685844)
+固定相同 APK 和测试提交 `e5482452e9a63bcea11c55996afe3469ffb3ce6e`，只运行
+`login_pick_country_code`，三语言各 1 项首次通过，无重试、失败或跳过。
+逐张核对原图：热门地区及区号仍保留；英文 A 组按显示名称排序，简体与繁体 A 组按当前中文名称索引排列。
+保持原有整屏比较与 0.5% 像素容差。以下 720×1280 PNG 为通过用例同名截图附件的原始字节：
+
+| 新基准 | SHA-256 |
+| --- | --- |
+| `en-login-pick-country-code.png` | `3a944adbffe29b119ef8c241a38eeaf54edea88074fa7b73f9d63f16b348de93` |
+| `zh-Hans-login-pick-country-code.png` | `9b2f14a0a87953ca5cf645027e4dc44d93596043fb971771269ec045a77bf13e` |
+| `zh-Hant-login-pick-country-code.png` | `a55a149e8d06206436140816f210d1c08c8070c23a2961ad2c29955baa8735da` |
+
 ### 视频功能下线复核（#79）
 
 本轮采集固定 APK 为 `android-staging-300004701-2d714b4761fd`，应用提交
