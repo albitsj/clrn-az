@@ -163,6 +163,40 @@ FAQ 与在线客服按钮可见且反馈入口已消失，继续采用原有稳�
 | `zh-Hans-login-pick-country-code.png` | `9b2f14a0a87953ca5cf645027e4dc44d93596043fb971771269ec045a77bf13e` |
 | `zh-Hant-login-pick-country-code.png` | `a55a149e8d06206436140816f210d1c08c8070c23a2961ad2c29955baa8735da` |
 
+### 最新正式包邮箱纵排布局基准同步（Android #90）
+
+应用 [PR #7428](https://github.com/kevinanew/laiwan_react_native/pull/7428) 将共享邮箱字段改为
+标签与输入框纵向排列，各自使用完整宽度，修复多语言文本截断。Android
+[Issue #90](https://github.com/albitsj/clrn-az/issues/90) 的正式主干回归
+[50595478066](https://github.com/albitsj/clrn-az/actions/runs/50595478066) 与
+[50602428261](https://github.com/albitsj/clrn-az/actions/runs/50602428261)
+确认绑定邮箱、邮箱找回密码旧截图稳定偏差。原反馈入口删除及国家地区基准在本 PR 前序提交处理。
+
+本次固定最新正式 APK `android-staging-300028601-2662e2edd49a`，应用提交
+`2662e2edd49ada4c787820921bcc14d7d574e256`，SHA-256
+`2f1a0b5f09d25507674dc3ffeedfa80195e6ef247725bbb8efe374bc483c63d6`。
+[guest reference](https://github.com/albitsj/clrn-az/actions/runs/50602494915)
+仅运行三语 `login_forgot_password_email` 与独立英文登录找回流程，四项首次通过。
+[account reference](https://github.com/albitsj/clrn-az/actions/runs/50602499395/attempts/2)
+仅运行三语 `signed_in_bind_email`。英文和简中首次通过；繁中首次大厅初始化失败后
+按原有 failed-jobs 机制重跑，干净通过并采用第二轮原图。两次 reference 测试提交
+均为 `e49e83722f79e483c0b2713830d45f1a91e76f99`。
+
+逐张核对新旧 720×1280 PNG，确认邮箱标题与占位符完整且上下排列，下一步按钮和
+原说明文字保留，未提交邮箱或发送验证码。独立英文登录找回流程的其他三张图片
+`login-welcome`、`login-username`、`forgot-password-method` 与现有基准字节完全相同。
+仅替换以下七张同名通过附件原始 PNG；原有整屏稳定性与 0.5% 像素容差不变。
+
+| 新基准 | SHA-256 |
+| --- | --- |
+| `en-login-forgot-password-email.png` | `fc56b0faf25636db2f6d29fd6c93aad6c232854e54e731527b5176c516528657` |
+| `forgot-password-email.png`（英文独立流程） | `fc56b0faf25636db2f6d29fd6c93aad6c232854e54e731527b5176c516528657` |
+| `zh-Hans-login-forgot-password-email.png` | `163daedeb3c40efbc1718969c879241671bf42827cb9f34239e7ad784a579d66` |
+| `zh-Hant-login-forgot-password-email.png` | `15177357235867761f747cc55a1e6d80e777e4c35c4e176ac56f2ef9bf55a08f` |
+| `en-signed-in-bind-email.png` | `b7c626be8afb1722ffbc270ea0e25dfea94fc08c1991af00ecee6d660cf690e0` |
+| `zh-Hans-signed-in-bind-email.png` | `f46d6a1a45f5ac8342fbf0de494664eb6047e182efdbe780b0325e3bbedcf752` |
+| `zh-Hant-signed-in-bind-email.png` | `fb400c3d7de3d36801d11aeb335d041880d464244c43d840056cc6a77937c06e` |
+
 ### 视频功能下线复核（#79）
 
 本轮采集固定 APK 为 `android-staging-300004701-2d714b4761fd`，应用提交
