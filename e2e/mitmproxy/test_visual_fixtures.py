@@ -85,9 +85,7 @@ class VisualFixtureTests(unittest.TestCase):
         self.assertIsNone(self.request('/v10/alipay_order/goods', 'OPTIONS').response)
         chat = self.request('/', origin='https://widget.freshchat.com')
         self.assertIsNotNone(chat.error)
-        feedback = self.request('/visual-fixture/', origin='https://feedback.userreport.com').response
-        self.assertEqual(feedback.headers['Content-Type'], 'text/html; charset=utf-8')
-        self.assertIn('<body style="margin:0;background:#f5f5f5"></body>', feedback.text)
+        self.assertIsNone(self.request('/visual-fixture/', origin='https://feedback.userreport.com').response)
         self.assertIsNone(self.request('/', origin='https://freshchat.com.evil.test').response)
 
     def assert_scene_passthrough(self, scene):

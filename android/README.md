@@ -119,6 +119,84 @@ ANDROID_SERIAL=emulator-5554 ANDROID_GROUP=guest ANDROID_LOCALE=en node scripts/
 
 正式基准必须来自固定的 x86_64 CI 环境，并逐图检查。reference 产物会同时携带仓库已有图片，因此只能接收该轮实际通过的场景，不能将整个目录直接覆盖到仓库。更新后必须另跑 compare；基准生成成功不代表回归比较通过。
 
+### UserReport 用户反馈下架复核（应用 #7388）
+
+本轮使用正式 Android Staging APK `android-staging-300027801-69db28cd3571`，应用提交
+`69db28cd35714fd7c1d14b1fa48b9ef8ac14e441`，APK SHA-256
+`c8cec2e58cb971c5aea74e523f5de35fc2500feec2b51b57ae0f589add5cfb1f`。
+该构建包含 [应用 PR #7389](https://github.com/kevinanew/laiwan_react_native/pull/7389) 的功能移除提交。
+
+[三语 reference](https://github.com/albitsj/clrn-az/actions/runs/50531260921) 固定测试提交
+`13a16d37cbd37d01c187fb2adc4c8d4ba4f9b9c1`，只运行 `signed_in_contact_us`。
+英语、简体中文、繁体中文各 1 项首次通过，无重试、失败或跳过，报告的构建身份一致。
+逐图比对历史基准后确认 FAQ 和在线客服入口完整，原问题反馈行消失，在线客服行上移。
+以下 720×1280 PNG 直接取自各通过用例同名截图附件，保持原始字节，无裁切、拼接或重编码。
+
+| 新基准 | SHA-256 |
+| --- | --- |
+| `en-signed-in-contact-us.png` | `00a45eb1124bc939e28cb269d0ac6a26cccc3e506d74293c34a1b11ddaf50f58` |
+| `zh-Hans-signed-in-contact-us.png` | `b2e359501202837ce86751cf0027075ea04593574bcc8fc1ae3992e5699856ac` |
+| `zh-Hant-signed-in-contact-us.png` | `727e748ac3172cececee9ed672f8862949653c53d9c920bcdd44235c13e0c88b` |
+
+退出 UserReport 的三张旧反馈页基准已删除，其他场景及基准保持原样。客服用例在截图前验证
+FAQ 与在线客服按钮可见且反馈入口已消失，继续采用原有稳定等待与 0.5% 像素容差。
+
+### 已合并国家地区排序修复的基准同步（应用 #7411）
+
+应用 [PR #7413](https://github.com/kevinanew/laiwan_react_native/pull/7413) 已按本地化国家名称
+修复国家/地区选择器分组和排序。该变更已随应用 Staging APK
+`android-staging-300027801-69db28cd3571` 发布。Android master 实际
+[回归 50531155193](https://github.com/albitsj/clrn-az/actions/runs/50531155193)
+以及本 PR 的 [全量回归 50534062644](https://github.com/albitsj/clrn-az/actions/runs/50534062644)
+均发现旧区号列表基准与已确认修复的实际排序不符。应用原 Issue 已完成 H5 验收，Android
+测试仓库没有该变更的配套 PR。
+
+[三语定向 reference 50535685844](https://github.com/albitsj/clrn-az/actions/runs/50535685844)
+固定相同 APK 和测试提交 `e5482452e9a63bcea11c55996afe3469ffb3ce6e`，只运行
+`login_pick_country_code`，三语言各 1 项首次通过，无重试、失败或跳过。
+逐张核对原图：热门地区及区号仍保留；英文 A 组按显示名称排序，简体与繁体 A 组按当前中文名称索引排列。
+保持原有整屏比较与 0.5% 像素容差。以下 720×1280 PNG 为通过用例同名截图附件的原始字节：
+
+| 新基准 | SHA-256 |
+| --- | --- |
+| `en-login-pick-country-code.png` | `3a944adbffe29b119ef8c241a38eeaf54edea88074fa7b73f9d63f16b348de93` |
+| `zh-Hans-login-pick-country-code.png` | `9b2f14a0a87953ca5cf645027e4dc44d93596043fb971771269ec045a77bf13e` |
+| `zh-Hant-login-pick-country-code.png` | `a55a149e8d06206436140816f210d1c08c8070c23a2961ad2c29955baa8735da` |
+
+### 最新正式包邮箱纵排布局基准同步（Android #90）
+
+应用 [PR #7428](https://github.com/kevinanew/laiwan_react_native/pull/7428) 将共享邮箱字段改为
+标签与输入框纵向排列，各自使用完整宽度，修复多语言文本截断。Android
+[Issue #90](https://github.com/albitsj/clrn-az/issues/90) 的正式主干回归
+[50595478066](https://github.com/albitsj/clrn-az/actions/runs/50595478066) 与
+[50602428261](https://github.com/albitsj/clrn-az/actions/runs/50602428261)
+确认绑定邮箱、邮箱找回密码旧截图稳定偏差。原反馈入口删除及国家地区基准在本 PR 前序提交处理。
+
+本次固定最新正式 APK `android-staging-300028601-2662e2edd49a`，应用提交
+`2662e2edd49ada4c787820921bcc14d7d574e256`，SHA-256
+`2f1a0b5f09d25507674dc3ffeedfa80195e6ef247725bbb8efe374bc483c63d6`。
+[guest reference](https://github.com/albitsj/clrn-az/actions/runs/50602494915)
+仅运行三语 `login_forgot_password_email` 与独立英文登录找回流程，四项首次通过。
+[account reference](https://github.com/albitsj/clrn-az/actions/runs/50602499395/attempts/2)
+仅运行三语 `signed_in_bind_email`。英文和简中首次通过；繁中首次大厅初始化失败后
+按原有 failed-jobs 机制重跑，干净通过并采用第二轮原图。两次 reference 测试提交
+均为 `e49e83722f79e483c0b2713830d45f1a91e76f99`。
+
+逐张核对新旧 720×1280 PNG，确认邮箱标题与占位符完整且上下排列，下一步按钮和
+原说明文字保留，未提交邮箱或发送验证码。独立英文登录找回流程的其他三张图片
+`login-welcome`、`login-username`、`forgot-password-method` 与现有基准字节完全相同。
+仅替换以下七张同名通过附件原始 PNG；原有整屏稳定性与 0.5% 像素容差不变。
+
+| 新基准 | SHA-256 |
+| --- | --- |
+| `en-login-forgot-password-email.png` | `fc56b0faf25636db2f6d29fd6c93aad6c232854e54e731527b5176c516528657` |
+| `forgot-password-email.png`（英文独立流程） | `fc56b0faf25636db2f6d29fd6c93aad6c232854e54e731527b5176c516528657` |
+| `zh-Hans-login-forgot-password-email.png` | `163daedeb3c40efbc1718969c879241671bf42827cb9f34239e7ad784a579d66` |
+| `zh-Hant-login-forgot-password-email.png` | `15177357235867761f747cc55a1e6d80e777e4c35c4e176ac56f2ef9bf55a08f` |
+| `en-signed-in-bind-email.png` | `b7c626be8afb1722ffbc270ea0e25dfea94fc08c1991af00ecee6d660cf690e0` |
+| `zh-Hans-signed-in-bind-email.png` | `f46d6a1a45f5ac8342fbf0de494664eb6047e182efdbe780b0325e3bbedcf752` |
+| `zh-Hant-signed-in-bind-email.png` | `fb400c3d7de3d36801d11aeb335d041880d464244c43d840056cc6a77937c06e` |
+
 ### 视频功能下线复核（#79）
 
 本轮采集固定 APK 为 `android-staging-300004701-2d714b4761fd`，应用提交
@@ -227,7 +305,24 @@ Android CI 在初始化前启动独立诊断采集器，持续保存 logcat、AD
 
 原生循环动画在两种玩法的开局前等待页检查每个空座引导箭头，在两种玩法的对手回合检查活动玩家倒计时。连续取样验证每个目标区域确实运动，独立保存并比较两个真实相位；其余页面像素继续由正式静态基准比较。转场动画通过独立 ADB 连接触发，原生驱动在入口或退场期间连续截屏，验证起点、中途和终点。完整效果映射见 [动画视觉回归清单](ANIMATION_COVERAGE.md)。
 
-英文登录大厅还采样实际老虎机横幅，最多连续取样五个窗口直到看到轮转，再比较真实关键帧。`animation-assets.json` 只记录全部 16 个动画 WebP 的 SHA-256 和帧数；待测应用版本统一由当前检出提交的 `deployments/staging.json` 决定。英文游客任务先按部署记录重新校验 Release 身份和 APK 完整性，再要求其中每个 WebP 动画逐字节匹配、帧数大于一，且不能出现未登记的新素材；哈希同时锁定每帧像素、帧顺序和时长。应用提交改变但素材内容不变时无需更新素材清单；素材变化时须审查并更新基准。此素材检查覆盖打包内容，牌桌运行时另验证每种表情、道具飞行和全压火焰的实际屏幕关键帧。
+英文登录大厅还采样实际老虎机横幅，最多连续取样五个窗口直到看到轮转，再比较真实关键帧。`animation-assets.json` 只记录全部 16 个动画 WebP 的 SHA-256 和帧数；待测应用版本统一由当前检出提交的 `deployments/staging.json` 决定。英文游客任务先按部署记录重新校验 Release 身份和 APK 完整性，再依据 [WebP RIFF 容器规范](https://developers.google.com/speed/webp/docs/riff_container) 核对完整块边界、扩展头 Animation 标志及 ANIM/ANMF 动画块，区分 VP8/VP8L 静态图和动画。每个实际动画仍须逐字节匹配、帧数大于一，并拒绝未登记、重复或缺失动画；哈希同时锁定每帧像素、帧顺序和时长。静态图不计入动画数量，但矛盾或截断的 WebP 结构仍失败。应用提交改变但素材内容不变时无需更新素材清单；素材变化时须审查并更新基准。此素材检查覆盖打包内容，牌桌运行时另验证每种表情、道具飞行和全压火焰的实际屏幕关键帧。
+
+应用 [PR #7425](https://github.com/kevinanew/laiwan_react_native/pull/7425) 将三张商城静态资源改为无损 WebP。
+固定 APK `android-staging-300028601-2662e2edd49a` 的
+[英文游客回归](https://github.com/albitsj/clrn-az/actions/runs/50606604547)
+发现旧检查误将 19 个 WebP 全部当作动画，导致原本已审查的 16 个动画数量断言失败。
+逐项读取已核验 APK，确认 16 个 ANIM/ANMF 动画的 SHA-256 和帧数全部与现有清单相同。
+新增三个静态 VP8L 位流无 ANMF、无 Animation 标志，实际包内 SHA-256 与应用商城资源一致：
+
+| 静态资源 | SHA-256 |
+| --- | --- |
+| `diamond-price-icon.webp` | `b6f8eef631a2105b9e6a2b138da5d6741e3fdcbcf39f1ea0e7f454b64d8036b8` |
+| `gift-card-bg-300.webp` | `1a327ab22f50cfbd32beaec5971718adbeca4b33182bdc1d32137af01f82dce8` |
+| `gift-card-bg-3280.webp` | `8024e830fbbd355fffb4eb7a7d9082395c7195db923cf58df23904c55261efca` |
+
+保持原动画清单不变，补真实编码静态/动画混合 APK、单帧动画、时长变化、重复/缺失/未知动画
+及截断、标志冲突用例。商城静态图仍由现有实际画面比较和应用原资源无损像素验收覆盖。
+
 
 原生套件关闭 Playwright 的后台 WebView 发现；后台 ADB 探测失败会关闭整个设备连接，而本套件不使用浏览器调试接口。原生操作、截图及应用错误仍正常失败，不自动重试场景。CI 每轮只构建一次固定版本原生驱动，通过同轮产物分发给需要它的模拟器任务，避免并发请求 Maven 被限流。
 

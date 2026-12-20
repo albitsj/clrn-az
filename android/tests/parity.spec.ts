@@ -18,6 +18,7 @@ for (const scenario of androidScenarios(locale, process.env.ANDROID_GROUP)
     await ensureSignedIn(application, scenario);
     const backgroundBanner = await navigateScenario(application.device, scenario);
     await verifyAdvancedRoomOptions(application.device, scenario);
+    await verifyCustomerSupport(application.device, scenario);
     if (englishPage(scenario, 'signed_in_gift_card_exchange')) {
       await application.device.wait({ res: 'gift-card-input', text: 'Please input gift card code' });
     }
@@ -28,6 +29,17 @@ for (const scenario of androidScenarios(locale, process.env.ANDROID_GROUP)
     }
     await compareScreenshot(application.device, name, testInfo, masks);
   });
+}
+
+/** 客服页面应保留 FAQ 和在线客服，已移除的第三方入口不得出现。
+ * @param device - 当前原生设备。
+ * @param scenario - 已进入客服页面的场景。
+ */
+async function verifyCustomerSupport(device: AndroidDevice, scenario: VisualScenario): Promise<void> {
+  if (scenario.pageLabel !== 'signed_in_contact_us') return;
+  expect(await exists(device, { res: 'faq-button' }), '常见问题入口保留').toBe(true);
+  expect(await exists(device, { res: 'online-service-button' }), '在线客服入口保留').toBe(true);
+  expect(await exists(device, { res: 'feedback-button' }), '第三方反馈入口移除').toBe(false);
 }
 
 /** 视频下线后仍需完整显示文本、语音和页尾控件，防止采集异常裁切的基准。
