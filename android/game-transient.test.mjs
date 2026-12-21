@@ -65,12 +65,14 @@ function toastFrames(frames) {
   const device = { _connection: { /** 返回本次采集器。 */ toImpl: () => ({
     /** 返回固定的原始采集输入。 */ _send: async () => frames,
   }) } };
-  const info = { /** 保存附件名称以验证原始失败帧未被丢弃。
+  const images = new Map();
+  const info = { /** 保存附件名称及内容以验证原始失败帧未被丢弃。
      * @param name - 附件名称。
+     * @param attachment - 附件内容。
      */
-    attach: async name => { attachments.push(name); },
+    attach: async (name, attachment) => { attachments.push(name); images.set(name, attachment.body); },
   };
-  return { attachments, /** 执行真实提示验证。 */ run: () => captureToast(device, '提示', info, [], '40') };
+  return { attachments, images, /** 执行真实提示验证。 */ run: () => captureToast(device, '提示', info, [], '40') };
 }
 
 const toast = { res: 'toastText1', text: 'Minimum Raise Is 40',
@@ -92,4 +94,23 @@ test('提示入场时面板尚未进入控件树的移动帧保留原图，但�
 test('位置已稳定却没有前景面板时仍拒绝，不能通过跳过面板检查接受错误提示', async () => {
   const frames = [0, 300].map(capturedAt => ({ before: toast, after: toast, panel: null, capturedAt, png }));
   await assert.rejects(toastFrames(frames).run(), /提示面板不能被背景遮罩覆盖/);
+});
+
+const exitMetadata = readFileSync(new URL('./fixtures/toast-exit/frames.json', import.meta.url));
+
+test('提示退场坐标变化时，即使像素差异在比较容差内，也不能覆盖之前的稳定画面', async () => {
+  assert.equal(createHash('sha256').update(exitMetadata).digest('hex'),
+    '84675bf563fbc35ecccd8b54c68fbc4d2d526688ae4d0e8165ee375fc9448a13');
+  const picture = new PNG({ width: 40, height: 40 });
+  picture.data.fill(255);
+  const stable = PNG.sync.write(picture);
+  picture.data.fill(0, 0, 3);
+  const exiting = PNG.sync.write(picture);
+  const frames = JSON.parse(exitMetadata).map((frame, index, all) => ({
+    ...frame, png: (index === all.length - 1 ? exiting : stable).toString('base64')
+  }));
+  const probe = toastFrames(frames);
+  // Node 单元测试没有 Playwright 截图基准上下文；在断言前捕获真实选择流程的输出。
+  await assert.rejects(probe.run(), /toMatchSnapshot/);
+  assert.deepEqual(probe.images.get('提示'), stable);
 });

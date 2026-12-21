@@ -56,6 +56,7 @@ async function stableTransientFrames(frames: Frame[], resource: string, expected
     }
     validateTransientPanel(frame, requirePanel);
     const current = await transientFrameImage(frame, backgroundMasks, name, index, testInfo, original);
+    updateStableGeometry(state, frame);
     updateStablePixels(state, frame.capturedAt, current);
   }
   return state.stable;
@@ -137,9 +138,19 @@ async function transientFrameImage(frame: Frame, backgroundMasks: ScreenshotMask
   return current;
 }
 
-type TransientState = { reference?: Buffer; stableSince: number; stable?: Buffer };
+type TransientState = { reference?: Buffer; geometry?: string; stableSince: number; stable?: Buffer };
 
-/** 未遮罩像素必须在提示仍可见期间连续稳定至少 250ms。
+/** 文字或面板移动时重新开始稳定窗口，保留之前已经满足稳定要求的画面。
+ * @param state - 连续稳定状态。
+ * @param frame - 当前原生采集帧。
+ */
+function updateStableGeometry(state: TransientState, frame: Frame): void {
+  const geometry = JSON.stringify([frame.before.bounds, frame.panel?.bounds]);
+  if (state.geometry !== geometry) state.reference = undefined;
+  state.geometry = geometry;
+}
+
+/** 提示位置、面板位置和未遮罩像素必须同时连续稳定至少 250ms。
  * @param state - 连续稳定状态。
  * @param capturedAt - 原生帧采集时间。
  * @param current - 当前遮罩图。
