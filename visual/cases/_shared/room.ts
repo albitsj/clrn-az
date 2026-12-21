@@ -42,11 +42,13 @@ async function readDiamondBalance(client: NetworkClient, account: Account): Prom
 /**
  * 确认建房钻石足够，仅允许为受支持的测试账号补充余额。
  * @param account - 包含用户 ID、账号接口与认证信息的会话。
+ * @param client - 可选的调用方独立网络客户端，其生命周期由调用方管理。
  */
-export async function ensureRoomBalance(account: Account): Promise<void> {
-  const client = createStagingClient();
-  try { await ensureBalance(client, account); }
-  finally { client.dispose(); }
+export async function ensureRoomBalance(account: Account, client?: NetworkClient): Promise<void> {
+  if (client) return ensureBalance(client, account);
+  const ownedClient = createStagingClient();
+  try { await ensureBalance(ownedClient, account); }
+  finally { ownedClient.dispose(); }
 }
 
 /** Validate balance and restrict test top-ups to the current allowed account.

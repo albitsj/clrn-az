@@ -3,6 +3,7 @@ import type { AndroidDevice } from 'playwright';
 import type { Mitmproxy } from '../e2e/helpers/mitmproxy-client';
 import { ensureRoomBalance, type Account, type RoomSession } from '../visual/cases/_shared/room';
 import { prepareTestAccountRooms } from '../scripts/prepare-test-account-rooms.mjs';
+import { createStagingClient } from '../network/staging.ts';
 import { enterTexasRoom } from '../visual/cases/texas-holdem/room';
 import { gameGone, gameNodes, gameReady } from './game-controls';
 import { dismissKeyboard } from './keyboard';
@@ -29,8 +30,7 @@ export async function createGameRoom(device: AndroidDevice, proxy: Mitmproxy,
   game: 'texas-holdem' | 'zhajinhua', onCreated: (room: RoomSession) => void, optionalFeatures?: boolean,
   observerConnection?: boolean): Promise<RoomSession> {
   const account = await roomAccount(proxy);
-  await ensureRoomBalance(account);
-  await prepareTestAccountRooms(account);
+  await prepareGameAccount(account);
   await submitRoomForm(device, game, optionalFeatures);
   let room: RoomSession | null = null;
   await expect(async () => {
@@ -41,6 +41,17 @@ export async function createGameRoom(device: AndroidDevice, proxy: Mitmproxy,
   await connectRoomObserver(room!, observerConnection);
   await waitRoomReady(device, game);
   return room!;
+}
+
+/** 建房前在同一独立 Node 客户端中核对余额及准备私人房，复用已成功认证的选线。
+ * @param account - 当前独占账号的真实登录会话。
+ */
+export async function prepareGameAccount(account: Account): Promise<void> {
+  const client = createStagingClient();
+  try {
+    await ensureRoomBalance(account, client);
+    await prepareTestAccountRooms(account, client);
+  } finally { client.dispose(); }
 }
 
 /** 建房前核实当前真实测试账号身份。

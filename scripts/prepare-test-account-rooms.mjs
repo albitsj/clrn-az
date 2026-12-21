@@ -33,11 +33,13 @@ function recoverable(room, session, houseId, summary = false) {
 /**
  * 在账号锁内恢复空闲测试房间；未知数据只报错，不删除，普通用例仍由自己的收尾负责清理。
  * @param session - 金币准备完成后返回的已验证账号会话。
+ * @param client - 可选的调用方独立网络客户端，其生命周期由调用方管理。
  */
-export async function prepareTestAccountRooms(session) {
-  const client = createStagingClient();
-  try { return await prepareRooms(client, session); }
-  finally { client.dispose(); }
+export async function prepareTestAccountRooms(session, client) {
+  if (client) return prepareRooms(client, session);
+  const ownedClient = createStagingClient();
+  try { return await prepareRooms(ownedClient, session); }
+  finally { ownedClient.dispose(); }
 }
 
 /** Check ownership and clean only a verified idle test room.
