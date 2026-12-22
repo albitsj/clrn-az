@@ -45,6 +45,9 @@ export async function scrollRecords(device: AndroidDevice, end: boolean): Promis
  * @param device - 专用模拟器连接。
  */
 export async function reopenRecords(device: AndroidDevice): Promise<void> {
+  // 上一次详情页返回可能尚在退场，先确认列表或空态恢复且详情已经离开。
+  await device.wait({ res: /^(my-game-record-list|no-records-text)$/ });
+  await waitAbsent(device, { res: 'no-replay-text' });
   await device.input.press('Back');
   await device.wait({ res: 'game-record' });
   await tap(device, 'game-record');

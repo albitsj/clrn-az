@@ -1,8 +1,9 @@
 import type { TestInfo } from '@playwright/test';
 import { motionParts } from './motion-regions';
 import type { ScreenshotBounds } from './screenshot';
+import type { AssetSamples } from './asset-frames';
 
-export type AssetSample = { attempt: number; frames: { capturedAt: number; png: string }[] };
+export type AssetSample = { attempt: number; frames: AssetSamples };
 
 /** 断言结束后才裁切已有原始采样，保留时间戳和所有候选；不再查询设备或重触发效果。
  * @param name - 素材名。
@@ -15,7 +16,7 @@ export async function preserveAssetSamples(name: string, info: TestInfo, samples
   try {
     const attempts = samples.map(sample => ({ attempt: sample.attempt,
       frames: sample.frames.map(frame => ({ capturedAt: frame.capturedAt,
-        regions: motionParts(Buffer.from(frame.png, 'base64'), regions).regions
+        regions: 'regions' in frame ? frame.regions : motionParts(Buffer.from(frame.png, 'base64'), regions).regions
           .map(png => png.toString('base64')) })) }));
     await info.attach(`${name}-raw-samples`, {
       body: JSON.stringify({ regions, attempts }), contentType: 'application/json',

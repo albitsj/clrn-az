@@ -71,3 +71,52 @@ test('登记的飞行位置锚点缺失必须失败，不能因主图匹配而�
     { x: body[0].width, y: 0, width: flight[0].width, height: flight[0].height }),
   error => error.code === 'ENOENT' && error.path.endsWith(missing));
 });
+
+for (const game of ['texas', 'zhajinhua']) test(`${game} beer 同一触发通过双区域无损采集并保存全部原始候选`, async () => {
+  const name = `${game}-prop-beer`;
+  const regions = [{ x: 0, y: 460, width: 180, height: 230 }, { x: 120, y: 700, width: 220, height: 340 }];
+  const phases = ['start', 'peak', 'changed'].map(phase => [
+    readFileSync(new URL(`${name}-${phase}.png`, snapshots)),
+    readFileSync(new URL(`${name}-flight-${phase}.png`, snapshots)),
+  ]);
+  // 仅离线测试构造首尾完整截图；正式驱动仍返回真实屏幕的两个裁切区，不拼接采样图。
+  const canvas = new PNG({ width: 720, height: 1280 });
+  for (const [index, bytes] of phases[0].entries()) {
+    const image = PNG.sync.read(bytes), region = regions[index];
+    PNG.bitblt(image, canvas, 0, 0, image.width, image.height, region.x, region.y);
+  }
+  const samples = [phases[0], phases[1], phases[2], ...Array(7).fill(phases[0])].map((parts, index) => ({
+    capturedAt: index * 37, regions: parts.map(png => png.toString('base64')),
+  }));
+  let triggers = 0, captures = 0;
+  const device = { _connection: { /** 模拟独立设备边界。 */ toImpl: () => ({
+    /** 用真实基准区域验证生产选择及原有飞行比较。
+     * @param method - 驱动命令。
+     * @param params - 原始比较区域。
+     */
+    _send: async (method, params) => {
+      if (method === 'tree') return { bounds: { x: 0, y: 0, width: 720, height: 1280 }, children: [] };
+      if (method === 'screen') return PNG.sync.write(canvas).toString('base64');
+      assert.equal(method, 'assetFrames');
+      assert.deepEqual(params, { regions });
+      captures++;
+      return samples;
+    },
+  }) } };
+  const attachments = new Map();
+  const info = { config: { updateSnapshots: 'none' },
+    /** 仍读取全部现有正式基准。
+     * @param file - 目标基准名称。
+     */
+    snapshotPath: file => fileURLToPath(new URL(file, snapshots)),
+    /** 记录原采样及断言生成的证据。
+     * @param key - 证据名称。
+     * @param attachment - 生产采样证据。
+     */
+    attach: async (key, attachment) => attachments.set(key, attachment.body),
+  };
+  await captureAssetSequence(device, name, info, regions[0], async () => { triggers++; }, regions[1]);
+  assert.equal(captures, 1);
+  assert.equal(triggers, 1);
+  assert.deepEqual(JSON.parse(attachments.get(`${name}-raw-samples`)), { regions, attempts: [{ attempt: 0, frames: samples }] });
+});
