@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 function fixture(context) {
   const root = mkdtempSync(join(tmpdir(), 'android-ci-cli-'));
   context.after(() => rmSync(root, { recursive: true, force: true }));
-  const files = ['scripts/android-ci-run.mjs', 'scripts/android-ci-policy.mjs', 'scripts/android-ci-github.mjs',
+  const files = ['scripts/android-ci-run.mjs', 'scripts/android-ci-scope.mjs', 'scripts/android-ci-policy.mjs', 'scripts/android-ci-github.mjs',
     'scripts/ci-accounts.mjs', 'scripts/ci-test-accounts.json', 'android/playwright.config.ts',
     'android/build-driver.mjs', 'android/download-release.mjs', 'android/release-download.mjs', 'android/release.mjs',
     'android/scenarios.ts', 'visual/scenarios.ts', 'android/tests',

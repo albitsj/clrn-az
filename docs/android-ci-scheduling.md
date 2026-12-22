@@ -2,6 +2,13 @@
 
 [issue #46](https://github.com/albitsj/clrn-az/issues/46) 的实现接入 `.github/workflows/android-visual.yml`。当前实际计划是 **35 个 Android 分片**，业务分组、语言、场景过滤、断言、视觉阈值和账号分配继续来自既有代码。Repository checks 和 Android diagnostics smoke 保留各自的独立运行方式。
 
+## 触发范围
+
+- master 每次 push 执行 Repository checks，默认分支 main 每四小时调度 master 的完整 35 分片回归。新 APK 的部署记录也是新提交，因此在下一窗口使用该固定 APK。
+- 定时运行固定本轮 GitHub SHA，并核对该 SHA 是否仍为最新 master。已有同 SHA 实际启动过完整 APK 比较的运行（成功或失败）时跳过；取消、局部诊断及未启动 APK 的空跑不计。失败保留并由 CI 修复流程处理，可手动强制复验原提交。
+- PR 固定检出本轮 merge SHA 和事件 base SHA，以固定版本 paths-filter 获取文件变更范围。纯文档、独立 Node 单元测试及 Python 单元测试仍由 Repository checks 验证。已知独立原生 spec 选择其实际业务组和语言，并仅执行改动的 spec；Android 截图基准按其实际语言目录选择。共享配置、测试辅助代码、部署 pin、未知路径和删除文件保守全量。账号准备代码由每个分片使用，相关变更执行所有分片。
+- 定向 PR 仍运行范围内所有原有分片、原始断言和失败门禁；使用 Android scoped regression 名称记录实际范围，不生成未执行分片的成功门禁。全量计划保留原有 35 个兼容检查名。文档或单元测试 PR 明确跳过模拟器，不算一次全量回归。
+
 ## 执行与门禁
 
 1. `accounts` 从当前检出提交生成完整矩阵，并保存 `android-ci-plan`。账号按本轮 run ID 一次分配，历史账号不被复用。
@@ -17,7 +24,7 @@
 
 ## 历史边界和连续修复
 
-历史通过只用于决定顺序。当前完整矩阵始终重新执行，绝不复用其他提交的通过结果。
+历史通过只用于决定顺序。当前适用范围的完整矩阵始终重新执行，绝不复用其他提交的通过结果。
 
 历史查找按 workflow ID、事件、来源仓库、分支和 PR 隔离；计划产物进一步验证 PR ref、head/base 分支、SHA 与运行编号。只考虑当前 run 之前的最近候选，不绕过不完整的新记录去挑更旧的成功记录。PR 记录同时保留 head SHA 与实际测试的 merge SHA，防止将两者混淆。
 

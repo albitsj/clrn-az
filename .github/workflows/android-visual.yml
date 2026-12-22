@@ -3,38 +3,16 @@ name: Android Staging 视觉回归
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - 'deployments/staging.json'
-      - 'android/**'
-      - 'visual/**'
-      - 'e2e/**'
-      - 'scripts/**'
-      - 'tsconfig.json'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/android-visual.yml'
-      - '.github/actions/android-visual/**'
-  push:
-    branches: [master]
-    paths:
-      - 'deployments/staging.json'
-      - 'android/**'
-      - 'visual/**'
-      - 'e2e/**'
-      - 'scripts/**'
-      - 'tsconfig.json'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/android-visual.yml'
-      - '.github/actions/android-visual/**'
-  schedule:
-    - cron: '42 22 * * *'
   workflow_dispatch:
     inputs:
+      scheduled:
+        description: '由默认分支定时调度；仅验证尚未实际启动过完整回归的 master 提交'
+        type: boolean
+        default: false
       full:
         description: '强制全量执行，不使用历史失败优先调度'
         type: boolean
-        default: false
+        default: true
       group:
         description: '业务组；默认全部'
         type: choice
@@ -60,12 +38,52 @@ permissions:
   actions: read
 
 concurrency:
-  # 只淘汰同一 PR 的旧回归；手动、定时及 master 推送运行互不取消。
-  group: android-visual-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  # PR 只淘汰同一 PR 旧运行；master 定时窗口保留正在运行的全量，仅队列最新。
+  group: android-visual-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (inputs.scheduled && 'master-window' || github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scope:
+    name: 判断 Android 回归范围
+    runs-on: ubuntu-latest
+    outputs:
+      selection: ${{ steps.select.outputs.selection }}
+      run-visual: ${{ steps.select.outputs.run-visual }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: changes
+        if: github.event_name == 'pull_request'
+        with:
+          token: ''
+          base: ${{ github.event.pull_request.base.sha }}
+          list-files: json
+          filters: |
+            all:
+              - '**'
+            deleted:
+              - deleted: '**'
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_ANDROID_FILES: ${{ steps.changes.outputs.all_files }}
+          CI_ANDROID_DELETED: ${{ steps.changes.outputs.deleted }}
+          CI_ANDROID_SCHEDULED: ${{ inputs.scheduled || false }}
+          CI_ANDROID_GROUP: ${{ inputs.group || 'all' }}
+          CI_ANDROID_LOCALE: ${{ inputs.locale || 'all' }}
+          CI_ANDROID_FILTER: ${{ inputs.filter || '' }}
+          CI_ANDROID_MODE: ${{ inputs.mode || 'compare' }}
+        run: node scripts/android-ci-scope.mjs
   accounts:
+    needs: scope
+    if: needs.scope.outputs.run-visual == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -75,6 +93,7 @@ jobs:
       has-remaining: ${{ steps.plan.outputs.has-remaining }}
       matrix: ${{ steps.plan.outputs.matrix }}
       merge-gate: ${{ steps.plan.outputs.merge-gate }}
+      scope-name: ${{ steps.plan.outputs.scope-name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -83,9 +102,10 @@ jobs:
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          CI_ANDROID_SELECTION: ${{ needs.scope.outputs.selection }}
           CI_ANDROID_GROUP: ${{ inputs.group || 'all' }}
           CI_ANDROID_LOCALE: ${{ inputs.locale || 'all' }}
-          CI_ANDROID_FULL: ${{ inputs.full || false }}
+          CI_ANDROID_FULL: ${{ inputs.scheduled || inputs.full || false }}
           CI_ANDROID_FILTER: ${{ inputs.filter || '' }}
           CI_ANDROID_MODE: ${{ inputs.mode || 'compare' }}
         run: node scripts/android-ci-run.mjs plan
@@ -98,8 +118,10 @@ jobs:
           retention-days: 14
           if-no-files-found: error
   apk:
+    needs: scope
     timeout-minutes: 30
     if: >-
+      needs.scope.outputs.run-visual == 'true' &&
       (github.event_name != 'pull_request' ||
        (github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft))
     runs-on: ubuntu-24.04
@@ -119,7 +141,9 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   driver:
+    needs: scope
     if: >-
+      needs.scope.outputs.run-visual == 'true' &&
       (github.event_name != 'pull_request' ||
        (github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft))
     runs-on: ubuntu-24.04
@@ -196,6 +220,7 @@ jobs:
       ANDROID_VISUAL_MODE: ${{ inputs.mode || 'compare' }}
       ANDROID_FILTER: ${{ inputs.filter || '' }}
       ANDROID_SHARD_FILTER: ${{ matrix.filter }}
+      ANDROID_TEST_FILES: ${{ toJSON(matrix.testFiles || fromJSON('[]')) }}
       ANDROID_DIAGNOSTICS_DIR: android/artifacts/diagnostics
       ANDROID_DIAGNOSTICS_SHARD: ${{ matrix.shard }}
     steps:
@@ -234,6 +259,7 @@ jobs:
       ANDROID_VISUAL_MODE: ${{ inputs.mode || 'compare' }}
       ANDROID_FILTER: ${{ inputs.filter || '' }}
       ANDROID_SHARD_FILTER: ${{ matrix.filter }}
+      ANDROID_TEST_FILES: ${{ toJSON(matrix.testFiles || fromJSON('[]')) }}
       ANDROID_DIAGNOSTICS_DIR: android/artifacts/diagnostics
       ANDROID_DIAGNOSTICS_SHARD: ${{ matrix.shard }}
     steps:
@@ -243,10 +269,10 @@ jobs:
           accounts: ${{ secrets.CLRN_CI_TEST_ACCOUNTS_V2 }}
           testing-token: ${{ secrets.TESTING_API_TOKEN }}
   complete:
-    name: ${{ needs.accounts.outputs.merge-gate != 'false' && 'Android full regression' || 'Android diagnostic regression' }}
+    name: ${{ needs.accounts.outputs.scope-name == 'scoped' && 'Android scoped regression' || (needs.accounts.outputs.merge-gate != 'false' && 'Android full regression' || 'Android diagnostic regression') }}
     timeout-minutes: 15
-    if: always()
-    needs: [accounts, driver, apk, priority, remaining]
+    if: always() && needs.scope.outputs.run-visual == 'true'
+    needs: [scope, accounts, driver, apk, priority, remaining]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -272,7 +298,7 @@ jobs:
   # 保留已有 required-check 名称；跳过的重型阶段不能替代当前提交全量成功。
   visual:
     name: ${{ needs.accounts.outputs.merge-gate != 'false' && 'Android' || 'Android diagnostic' }} (${{ matrix.label }})
-    if: always() && needs.accounts.result == 'success'
+    if: always() && needs.accounts.result == 'success' && needs.accounts.outputs.scope-name != 'scoped'
     needs: [accounts, complete]
     runs-on: ubuntu-latest
     strategy:
