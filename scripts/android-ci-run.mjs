@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } f
 import { setTimeout } from 'node:timers/promises';
 import { androidAccountMatrix } from './ci-accounts.mjs';
 import { PendingJobsError, planSignature, schedulePlan, shardId, verifyCompletion } from './android-ci-policy.mjs';
+import { scopedMatrix } from './android-ci-scope.mjs';
 import { githubJson, githubJobs, loadHistory } from './android-ci-github.mjs';
 
 const directory = '.ttyctl/android-ci';
@@ -33,9 +34,10 @@ function planSummary(plan) {
 /** 当前矩阵与配置都来自检出提交，账号只分配一次。 */
 function currentPlan() {
   const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-  const full = androidAccountMatrix(runId, process.env.CI_ANDROID_GROUP || 'all', process.env.CI_ANDROID_LOCALE || 'all').include;
+  const matrix = androidAccountMatrix(runId, process.env.CI_ANDROID_GROUP || 'all', process.env.CI_ANDROID_LOCALE || 'all').include;
+  const full = scopedMatrix(matrix, JSON.parse(process.env.CI_ANDROID_SELECTION || '[{"group":"all","locale":"all"}]'));
   const files = ['.github/workflows/android-visual.yml', '.github/actions/android-visual/action.yml',
-    'scripts/android-ci-policy.mjs', 'scripts/android-ci-github.mjs', 'scripts/android-ci-run.mjs',
+    'scripts/android-ci-policy.mjs', 'scripts/android-ci-scope.mjs', 'scripts/android-ci-github.mjs', 'scripts/android-ci-run.mjs',
     'scripts/ci-accounts.mjs', 'scripts/ci-test-accounts.json', 'android/playwright.config.ts',
     'android/build-driver.mjs', 'android/download-release.mjs', 'android/release-download.mjs', 'android/release.mjs',
     'android/scenarios.ts', 'visual/scenarios.ts',
@@ -76,7 +78,7 @@ function planRun() {
   const plan = schedulePlan(current, history);
   if (fallback) plan.reason = fallback;
   writeFileSync(`${directory}/plan.json`, `${JSON.stringify(plan, null, 2)}\n`);
-  const outputs = { matrix: { include: plan.full }, 'merge-gate': String(isMergeGate()) };
+  const outputs = { matrix: { include: plan.full }, 'merge-gate': String(isMergeGate()), 'scope-name': scopeName(plan) };
   for (const stage of ['priority', 'remaining']) {
     outputs[stage] = { include: plan.full.filter(item => plan[stage].includes(shardId(item))) };
     outputs[`has-${stage}`] = String(plan[stage].length > 0);
@@ -85,6 +87,14 @@ function planRun() {
     appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${typeof value === 'string' ? value : JSON.stringify(value)}\n`);
   }
   summary(planSummary(plan));
+}
+
+/** 门禁名称区分实际全量、按路径范围及手动局部诊断。
+ * @param plan - 当前执行计划。
+ */
+function scopeName(plan) {
+  if (!isMergeGate()) return 'diagnostic';
+  return plan.full.length === androidAccountMatrix(runId).include.length && !plan.full.some(item => item.testFiles) ? 'full' : 'scoped';
 }
 
 /** 手动局部或 reference 诊断不能把已有 required checks 标记为成功。 */

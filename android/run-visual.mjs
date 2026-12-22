@@ -5,8 +5,12 @@ const requestedFilter = process.env.ANDROID_FILTER || '';
 const shardFilter = process.env.ANDROID_SHARD_FILTER || '';
 const filter = requestedFilter && shardFilter ? `(?=.*(?:${requestedFilter}))(?=.*(?:${shardFilter}))`
   : requestedFilter || shardFilter;
+const testFiles = JSON.parse(process.env.ANDROID_TEST_FILES || '[]');
+if (!Array.isArray(testFiles) || testFiles.some(file => !/^android\/tests\/[a-z-]+\.spec\.ts$/.test(file))) {
+  throw new Error('安卓定向测试文件必须为已知原生 spec 路径。');
+}
 const result = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test',
-  '--config', 'android/playwright.config.ts',
+  '--config', 'android/playwright.config.ts', ...testFiles.map(file => file.replaceAll('.', '\\.')),
   ...(filter ? ['--grep', filter] : []), ...(mode === 'reference' ? ['--update-snapshots=all'] : [])],
 { stdio: 'inherit', env: process.env });
 if (result.error) throw result.error;

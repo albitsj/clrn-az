@@ -16,7 +16,7 @@ function completionFixture(context, priorityCount = 1) {
   const root = mkdtempSync(join(tmpdir(), 'android-ci-completion-'));
   context.after(() => rmSync(root, { recursive: true, force: true }));
   for (const directory of ['scripts', 'bin', '.ttyctl/android-ci']) mkdirSync(join(root, directory), { recursive: true });
-  for (const file of ['android-ci-run.mjs', 'android-ci-policy.mjs', 'android-ci-github.mjs', 'ci-accounts.mjs', 'ci-test-accounts.json']) {
+  for (const file of ['android-ci-run.mjs', 'android-ci-scope.mjs', 'android-ci-policy.mjs', 'android-ci-github.mjs', 'ci-accounts.mjs', 'ci-test-accounts.json']) {
     cpSync(new URL(file, import.meta.url), join(root, 'scripts', file));
   }
   const run = { id: 2, head_sha: 'current-head', workflow_id: 10, created_at: '2026-11-04T00:00:00Z' };
