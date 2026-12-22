@@ -1,0 +1,32 @@
+# GitHub 定时任务只在默认分支运行，此入口负责调度实际 master 全量回归。
+name: Android Staging 视觉回归
+
+on:
+  schedule:
+    - cron: '17 */4 * * *' # 马尼拉时间每四小时一次，每日六个窗口
+  workflow_dispatch:
+    inputs:
+      scheduled:
+        description: '模拟定时窗口并跳过已执行全量的提交；默认手动强制全量'
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+
+concurrency:
+  group: android-window-dispatch-master
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: 启动 master 全量回归
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 调用 master 的完整回归
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULED: ${{ github.event_name == 'schedule' || inputs.scheduled }}
+        run: gh workflow run android-visual.yml --repo "$GITHUB_REPOSITORY" --ref master -f scheduled="$SCHEDULED"
