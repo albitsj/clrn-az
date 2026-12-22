@@ -52,10 +52,13 @@ test('实际 ffmpeg 无时间补帧解码，保持帧数、顺序和完整 720×
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
-test('仅 Slot 退出选择原始采帧，保留原 ROI、报告及单次入口', async () => {
-  const bounds = { x: 0, y: 500, width: 720, height: 680 };
-  const context = { device: {}, name: 'slot-popup-exit', region: bounds, info: {},
-    /** 路由测试不执行设备操作。 */ trigger: () => {} };
+for (const [name, bounds] of [
+  ['slot-popup-exit', { x: 0, y: 500, width: 720, height: 680 }],
+  ['zhajinhua-chat-enter', { x: 110, y: 860, width: 140, height: 310 }],
+]) test(`${name} 选择原始采帧，保留原 ROI、报告及单次入口`, async () => {
+  let triggers = 0;
+  const context = { device: {}, name, region: bounds, info: {},
+    /** 只统计每轮的入口触发次数。 */ trigger: () => { triggers++; } };
   const expected = [{ capturedAt: 108.2, png: 'real-png' }];
   /** 正式调用方显式传入的默认录屏器，不能因此错过原始帧路径。 */
   const recordNativeVideoFrames = () => { throw new Error('不应回到 MP4 编码路径'); };
@@ -65,11 +68,27 @@ test('仅 Slot 退出选择原始采帧，保留原 ROI、报告及单次入口'
       /** 仅替换外部采集边界，验证精确路由与上下文。
        * @param request - 传给采帧器的真实参数。
        */
-      recordSurfaceRegion: async request => { assert.deepEqual(request, { ...context, bounds }); return expected; },
+      recordSurfaceRegion: async request => {
+        assert.deepEqual(request, { ...context, bounds });
+        await request.trigger();
+        return expected;
+      },
     },
   });
   assert.equal(await recordTransitionFrames(context), expected);
+  assert.equal(triggers, 1);
   assert.equal(await recordTransitionFrames(context, recordNativeVideoFrames), expected);
+  assert.equal(triggers, 2);
+});
+
+for (const name of ['texas-holdem-chat-enter', 'zhajinhua-chat-exit']) test(`${name} 仍沿用既有录屏路径`, async () => {
+  const { recordTransitionFrames } = loadGameFlow('./transition-frames.ts', {
+    './video-frames': { /** 返回本轮既有录屏像素。 */ recordNativeVideoFrames: async () => [picture(80)] },
+    './surface-frame-images': { /** 非指定转场不能改用原始帧。 */ recordSurfaceRegion: () => { throw new Error('不应切换录制方式'); } },
+  });
+  const frames = await recordTransitionFrames({ device: {}, name, region: { x: 110, y: 860, width: 140, height: 310 },
+    info: {}, /** 路由测试不执行真实入口。 */ trigger: () => {} });
+  assert.deepEqual(frames, [{ capturedAt: 0, png: picture(80).toString('base64') }]);
 });
 
 test('原始帧报告写入失败仍返回同一批真实像素且只触发一次', async () => {

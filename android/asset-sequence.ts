@@ -1,4 +1,6 @@
 import { preserveAssetSamples, type AssetSample } from './asset-sample-diagnostics';
+import { beerAsset, collectAssetFrames } from './asset-frames';
+import type { SamplingConnection } from './native-sampling';
 import { requireEnglishAnimation } from './animation-locale';
 import { readFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
@@ -8,8 +10,6 @@ import { frameColorDistance, framePaletteDistance } from './animation-transition
 import { gameConnected, gameScreenshot } from './game-controls';
 import { motionParts, samePixels } from './motion-regions';
 import type { ScreenshotBounds } from './screenshot';
-
-type NativeFrame = { capturedAt: number; png: string };
 
 // 只登记仍需独立位置锚点的真实飞行相位；目录中出现其他文件不能改变比较结果。
 // 审查与删减依据见 SCREENSHOT_SIMPLIFICATION_32.md。
@@ -36,7 +36,7 @@ export async function captureAssetSequence(device: AndroidDevice, name: string, 
   try {
     await captureSampledSequence(device, name, info, region, trigger, samples, flightRegion);
   } finally {
-    if (name === 'texas-prop-beer') {
+    if (beerAsset(name)) {
       await preserveAssetSamples(name, info, samples, [region, ...(flightRegion ? [flightRegion] : [])]);
     }
   }
@@ -63,26 +63,22 @@ async function captureSampledSequence(device: AndroidDevice, name: string, info:
   await gameConnected(device, 1_000);
   let beforeScreen = await gameScreenshot(device);
   let before = crop(beforeScreen);
-  const implementation = (device as unknown as { _connection: { toImpl(device: AndroidDevice): {
-    _send(method: string): Promise<NativeFrame[]> } } })._connection.toImpl(device);
-  let screens: Buffer[] = [];
+  const implementation = (device as unknown as { _connection: { toImpl(device: AndroidDevice): SamplingConnection } })._connection.toImpl(device);
+  let flightFrames: Buffer[] = [];
   let timeline: Buffer[] = [];
   let visible: { frame: Buffer; index: number; distance: number }[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
-    const pending = implementation._send('motionFrames');
-    await setTimeout(300);
-    await trigger();
-    const frames = await pending;
-    samples.push({ attempt, frames });
-    screens = frames.map(frame => Buffer.from(frame.png, 'base64'));
-    timeline = screens.map(crop);
+    const collected = await collectAssetFrames(implementation, { name, region, flightRegion, trigger });
+    samples.push({ attempt, frames: collected.samples });
+    timeline = collected.receiver;
+    flightFrames = collected.flight;
     expect(timeline.length).toBeGreaterThanOrEqual(10);
     expect(samePixels(before, timeline[0]), `${name} 必须在采样开始后播放`).toBe(true);
     visible = timeline.map((frame, index) => ({ frame, index, distance: frameColorDistance(before, frame) }))
       .filter(item => item.distance > 2);
     if (visible.length >= 2 || attempt) break;
     // 消息到达后短时采样可能先于原生素材绘制；保留原画面，再重新触发同一效果。
-    await info.attach(`${name}-首次未显示`, { body: screens.at(-1)!, contentType: 'image/png' });
+    await info.attach(`${name}-首次未显示`, { body: collected.lastImage!, contentType: 'image/png' });
     await setTimeout(2500);
     await gameConnected(device, 2_000);
     beforeScreen = await gameScreenshot(device);
@@ -113,25 +109,24 @@ async function captureSampledSequence(device: AndroidDevice, name: string, info:
   }
   await setTimeout(2500);
   expect(samePixels(before, crop(await gameScreenshot(device))), `${name} 须播放结束并恢复画面`).toBe(true);
-  if (flightRegion) await assertFlightSequence(name, info, beforeScreen, screens, flightRegion);
+  if (flightRegion) await assertFlightSequence(name, info, beforeScreen, flightFrames, flightRegion);
 }
 
 /** 用同一次采样执行原有全部飞行断言，诊断包装不改变这些条件。
  * @param name - 素材名。
  * @param info - 当前报告。
  * @param beforeScreen - 原始起点。
- * @param screens - 原始采样帧。
+ * @param flightFrames - 同次真实采样的飞行区域帧。
  * @param flightRegion - 原飞行区域。
  */
 async function assertFlightSequence(name: string, info: TestInfo, beforeScreen: Buffer,
-  screens: Buffer[], flightRegion: ScreenshotBounds): Promise<void> {
+  flightFrames: Buffer[], flightRegion: ScreenshotBounds): Promise<void> {
   /**
    * 裁切道具经过的中途路线，独立锁定飞行轨迹。
    * @param bytes - 原生完整屏幕 PNG。
    */
   const flight = (bytes: Buffer) => motionParts(bytes, [flightRegion]).regions[0];
   const flightStart = flight(beforeScreen);
-  const flightFrames = screens.map(flight);
   const moving = flightFrames.map((frame, index) => ({ frame, index,
     distance: frameColorDistance(flightStart, frame) })).filter(item => item.distance > 1);
   expect(moving.length, `${name} 道具必须飞过目标路线`).toBeGreaterThanOrEqual(2);
