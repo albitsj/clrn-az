@@ -68,34 +68,68 @@ test('代理重试先有界等待指定模拟器连接，再读取旧设置，�
   });
   assert.equal(result, 'completed');
   assert.deepEqual(state.commands.slice(0, 2), ['wait-for-device', 'shell settings get global http_proxy']);
-  assert.ok(state.commands.some(command => /^shell toybox nc -z -w 3 10\.0\.2\.2 \d+$/.test(command)));
-  assert.ok(state.commands.some(command => /^shell settings put global http_proxy 10\.0\.2\.2:\d+$/.test(command)));
-  assert.equal(state.commands.at(-1), 'shell settings put global http_proxy :0');
-  assert.ok(state.commands.every(command => !command.startsWith('reverse ')));
-});
-
-test('模拟器无法连接主机回环映射时使用专用反向转发并在结束后清理', async context => {
-  const state = session(context, command => command.startsWith('shell toybox nc ') ? new Error('代理端口不可达') : undefined);
-  assert.equal(await withAndroidProxy(async () => '已进入测试'), '已进入测试');
-  const probe = state.commands.find(command => command.startsWith('shell toybox nc '));
-  assert.ok(probe);
-  const port = probe.split(' ').at(-1);
-  const reverse = `reverse tcp:${port} tcp:${port}`;
+  const reverse = state.commands.find(command => /^reverse --no-rebind tcp:\d+ tcp:\d+$/.test(command));
+  assert.ok(reverse);
+  const port = reverse.split(' ').at(-1).split(':').at(-1);
+  assert.equal(reverse, `reverse --no-rebind tcp:${port} tcp:${port}`);
+  const probe = `shell toybox nc -z -w 3 127.0.0.1 ${port}`;
   const configure = `shell settings put global http_proxy 127.0.0.1:${port}`;
   const restore = 'shell settings put global http_proxy :0';
   const remove = `reverse --remove tcp:${port}`;
-  assert.ok(state.commands.includes(reverse));
-  assert.ok(state.commands.includes(configure));
-  assert.ok(state.commands.includes(restore));
-  assert.ok(state.commands.indexOf(reverse) < state.commands.indexOf(configure));
+  for (const command of [probe, configure, restore, remove]) assert.ok(state.commands.includes(command));
+  assert.ok(state.commands.indexOf(reverse) < state.commands.indexOf(probe));
+  assert.ok(state.commands.indexOf(probe) < state.commands.indexOf(configure));
   assert.ok(state.commands.indexOf(configure) < state.commands.indexOf(restore));
   assert.ok(state.commands.indexOf(restore) < state.commands.indexOf(remove));
   assert.equal(state.commands.at(-1), remove);
+  assert.ok(state.commands.every(command => !command.includes('10.0.2.2')));
+});
+
+for (const [description, fails] of [
+  ['反向转发探测失败', command => command.startsWith('shell toybox nc ')],
+  ['代理设置失败', command => command.startsWith('shell settings put global http_proxy 127.0.0.1:')],
+]) {
+  test(`${description}时仅清理本轮已创建端口并保留错误`, async context => {
+    const failure = new Error(description);
+    const state = session(context, command => fails(command) ? failure : undefined);
+    await assert.rejects(withAndroidProxy(async () => assert.fail('不应启动原生场景')), error => error === failure);
+    const reverse = state.commands.find(command => command.startsWith('reverse --no-rebind '));
+    assert.ok(reverse);
+    const port = reverse.split(' ').at(-1);
+    assert.ok(state.commands.includes(`reverse --remove ${port}`));
+    assert.equal(state.commands.filter(command => command.startsWith('reverse --remove ')).length, 1);
+    assert.equal(state.commands.at(-1), 'shell settings put global http_proxy :0');
+    assert.ok(state.commands.every(command => !command.includes('10.0.2.2')));
+  });
+}
+
+test('反向转发探测及清理均失败时保留两个错误', async context => {
+  const probe = new Error('代理端口不可达');
+  const cleanup = new Error('反向转发清理失败');
+  const state = session(context, command => {
+    if (command.startsWith('shell toybox nc ')) return probe;
+    if (command.startsWith('reverse --remove ')) return cleanup;
+    return undefined;
+  });
+  await assert.rejects(withAndroidProxy(async () => assert.fail('不应启动原生场景')), error => {
+    assert.ok(error instanceof AggregateError);
+    assert.deepEqual(error.errors, [probe, cleanup]);
+    return true;
+  });
+  assert.equal(state.commands.at(-1), 'shell settings put global http_proxy :0');
+});
+
+test('本轮反向转发未能建立时不删除其他监听或回退直连', async context => {
+  const failure = new Error('cannot rebind existing socket');
+  const state = session(context, command => command.startsWith('reverse --no-rebind ') ? failure : undefined);
+  await assert.rejects(withAndroidProxy(async () => assert.fail('不应启动原生场景')), error => error === failure);
+  assert.ok(state.commands.every(command => !command.startsWith('reverse --remove ')));
+  assert.ok(state.commands.every(command => !command.includes('10.0.2.2')));
+  assert.equal(state.commands.at(-1), 'shell settings put global http_proxy :0');
 });
 
 test('模拟器重连已清除反向转发时仍能完成代理恢复', async context => {
   const state = session(context, command => {
-    if (command.startsWith('shell toybox nc ')) return new Error('代理端口不可达');
     if (command.startsWith('reverse --remove ')) return new Error(`listener '${command.split(' ').at(-1)}' not found`);
     return undefined;
   });
@@ -132,7 +166,8 @@ test('清理成功时保留原始错误对象，不重试或吞掉原生失败',
   let attempts = 0;
   await assert.rejects(withAndroidProxy(async () => { attempts++; throw failure; }), error => error === failure);
   assert.equal(attempts, 1);
-  assert.equal(state.commands.at(-1), 'shell settings put global http_proxy :0');
+  assert.ok(state.commands.includes('shell settings put global http_proxy :0'));
+  assert.ok(state.commands.at(-1).startsWith('reverse --remove tcp:'));
 });
 
 test('正文成功但代理设置恢复失败仍然失败，不能误报视觉成功', async context => {
