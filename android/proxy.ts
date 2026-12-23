@@ -20,11 +20,11 @@ function removeReverse(port: string): void {
  * @param directory - 本轮代理的临时配置目录。
  * @param server - 主机回环地址上的代理 URL。
  */
-async function configureProxy(directory: string, server: string): Promise<string | undefined> {
+async function configureProxy(directory: string, server: string): Promise<string> {
   if (adb('shell', 'getprop', 'ro.kernel.qemu').trim() !== '1') throw new Error('代理只能配置到专用模拟器。');
   prepareRoot();
   installCertificate(directory);
-  return connectProxy(new URL(server).port);
+  return configureReverse(new URL(server).port);
 }
 
 /** 专用模拟器的 adbd 切换会断开连接，仅允许已知断连。
@@ -57,24 +57,16 @@ function installCertificate(directory: string): void {
   adb('shell', 'sh', '/data/local/tmp/clrn-trust-proxy.sh', `/data/local/tmp/${hash}.0`);
 }
 
-/** 先探测原有主机回环映射，失败时才使用本轮反向转发。
- * @param port - 本轮独占端口。
- */
-function connectProxy(port: string): string | undefined {
-  try { adb('shell', 'toybox', 'nc', '-z', '-w', '3', '10.0.2.2', port); }
-  catch { return configureReverse(port); }
-  adb('shell', 'settings', 'put', 'global', 'http_proxy', `10.0.2.2:${port}`);
-  return undefined;
-}
-
-/** 反向转发设置失败时立即清理该端口。
+/** 主机代理与 adb server 在同一执行环境，通过专用反向转发避开模拟器网络路由变化。
  * @param port - 本轮独占端口。
  */
 function configureReverse(port: string): string {
-  console.log('ANDROID > 模拟器无法直连本轮代理，改用专用反向转发');
-  adb('reverse', `tcp:${port}`, `tcp:${port}`);
-  try { adb('shell', 'settings', 'put', 'global', 'http_proxy', `127.0.0.1:${port}`); }
-  catch (error) { rollbackReverse(port, error); }
+  adb('reverse', '--no-rebind', `tcp:${port}`, `tcp:${port}`);
+  try {
+    adb('shell', 'toybox', 'nc', '-z', '-w', '3', '127.0.0.1', port);
+    adb('shell', 'settings', 'put', 'global', 'http_proxy', `127.0.0.1:${port}`);
+    console.log(`ANDROID > 使用本轮专用反向转发 127.0.0.1:${port}`);
+  } catch (error) { rollbackReverse(port, error); }
   return port;
 }
 
