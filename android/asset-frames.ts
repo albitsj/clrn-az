@@ -8,11 +8,11 @@ export type AssetSamples = NativeAssetFrame[] | NativeRegionFrame[];
 type Capture = { name: string; region: ScreenshotBounds; flightRegion?: ScreenshotBounds; trigger: () => Promise<unknown> };
 type Collected = { samples: AssetSamples; receiver: Buffer[]; flight: Buffer[]; lastImage?: Buffer };
 
-/** 两种玩法的啤酒飞行已有漏采反例，其他素材保持现有采样方式。
+/** 仅对已出现飞行相位漏采的素材使用高密度双区域采样。
  * @param name - 本轮素材名称。
  */
-export function beerAsset(name: string): boolean {
-  return ['texas-prop-beer', 'zhajinhua-prop-beer'].includes(name);
+export function denseFlightAsset(name: string): boolean {
+  return ['texas-prop-beer', 'zhajinhua-prop-beer', 'texas-prop-tea'].includes(name);
 }
 
 /** 同一次真实消息采集接收者与飞行区域，保留完整原始采样。
@@ -20,7 +20,7 @@ export function beerAsset(name: string): boolean {
  * @param context - 原素材名称、比较区域和真实消息触发器。
  */
 export async function collectAssetFrames(implementation: SamplingConnection, context: Capture): Promise<Collected> {
-  if (beerAsset(context.name) && context.flightRegion) {
+  if (denseFlightAsset(context.name) && context.flightRegion) {
     const frames = await sampleNativeFrames<NativeRegionFrame>(implementation, {
       name: context.name, method: 'assetFrames', params: { regions: [context.region, context.flightRegion] },
       timeoutMs: 60_000, trigger: context.trigger,
