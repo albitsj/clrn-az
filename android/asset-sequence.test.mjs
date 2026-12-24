@@ -13,16 +13,21 @@ const snapshots = new URL('./snapshots/android-35-x86_64-720x1280-en/', import.m
 
 /** 用已审查的真实素材帧模拟同一条原生采集时间线。
  * @param frames - 完整屏幕帧，首帧同时作为效果播放前后的屏幕。
+ * @param regionFrames - 双区域采集的真实原始帧。
  */
-function deviceFor(frames) {
+function deviceFor(frames, regionFrames = []) {
+  const responses = {
+    tree: { bounds: { x: 0, y: 0, width: 720, height: 1280 }, children: [] },
+    screen: frames[0].toString('base64'),
+    motionFrames: [...frames, ...Array(7).fill(frames.at(-1))]
+      .map((png, index) => ({ capturedAt: index * 100, png: png.toString('base64') })),
+    assetFrames: regionFrames,
+  };
   return { _connection: { /** 提供模拟驱动。 */ toImpl: () => ({
     /** 按实际采集协议返回控件树、完整屏幕或时间线。
      * @param method - 原生驱动命令。
      */
-    _send: async method => method === 'tree' ? { bounds: { x: 0, y: 0, width: 720, height: 1280 }, children: [] }
-      : method === 'screen' ? frames[0].toString('base64')
-        : [...frames, ...Array(7).fill(frames.at(-1))]
-          .map((png, index) => ({ capturedAt: index * 100, png: png.toString('base64') })),
+    _send: async method => responses[method],
   }) } };
 }
 
@@ -60,20 +65,21 @@ test('登记的飞行位置锚点缺失必须失败，不能因主图匹配而�
     PNG.bitblt(flight[index], canvas, 0, 0, flight[index].width, flight[index].height, picture.width, 0);
     return PNG.sync.write(canvas);
   });
+  const regionFrames = [0, 1, 2, ...Array(7).fill(2)].map((index, sample) => ({ capturedAt: sample * 100,
+    regions: [body[index], flight[index]].map(part => PNG.sync.write(part).toString('base64')) }));
   const missing = `${name}-flight-peak-alternate.png`;
   const info = { config: { updateSnapshots: 'none' }, /** 本例不保存附件。 */ attach: async () => {},
     /** 仅模拟一个已登记的真实锚点文件丢失。
      * @param file - 基准名。
      */
     snapshotPath: file => fileURLToPath(new URL(file === missing ? `missing/${file}` : file, snapshots)) };
-  await assert.rejects(captureAssetSequence(deviceFor(frames), name, info,
+  await assert.rejects(captureAssetSequence(deviceFor(frames, regionFrames), name, info,
     { x: 0, y: 0, width: body[0].width, height: body[0].height }, async () => {},
     { x: body[0].width, y: 0, width: flight[0].width, height: flight[0].height }),
   error => error.code === 'ENOENT' && error.path.endsWith(missing));
 });
 
-for (const game of ['texas', 'zhajinhua']) test(`${game} beer 同一触发通过双区域无损采集并保存全部原始候选`, async () => {
-  const name = `${game}-prop-beer`;
+for (const name of ['texas-prop-beer', 'zhajinhua-prop-beer', 'texas-prop-tea', 'zhajinhua-prop-water']) test(`${name} 同一触发通过双区域无损采集并保存全部原始候选`, async () => {
   const regions = [{ x: 0, y: 460, width: 180, height: 230 }, { x: 120, y: 700, width: 220, height: 340 }];
   const phases = ['start', 'peak', 'changed'].map(phase => [
     readFileSync(new URL(`${name}-${phase}.png`, snapshots)),

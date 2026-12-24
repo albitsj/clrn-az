@@ -1,5 +1,5 @@
 import { preserveAssetSamples, type AssetSample } from './asset-sample-diagnostics';
-import { beerAsset, collectAssetFrames } from './asset-frames';
+import { denseFlightAsset, collectAssetFrames } from './asset-frames';
 import type { SamplingConnection } from './native-sampling';
 import { requireEnglishAnimation } from './animation-locale';
 import { readFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ export async function captureAssetSequence(device: AndroidDevice, name: string, 
   try {
     await captureSampledSequence(device, name, info, region, trigger, samples, flightRegion);
   } finally {
-    if (beerAsset(name)) {
+    if (denseFlightAsset(name)) {
       await preserveAssetSamples(name, info, samples, [region, ...(flightRegion ? [flightRegion] : [])]);
     }
   }
