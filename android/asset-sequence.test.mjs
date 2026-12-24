@@ -79,7 +79,7 @@ test('登记的飞行位置锚点缺失必须失败，不能因主图匹配而�
   error => error.code === 'ENOENT' && error.path.endsWith(missing));
 });
 
-for (const name of ['texas-prop-beer', 'zhajinhua-prop-beer', 'texas-prop-tea']) test(`${name} 同一触发通过双区域无损采集并保存全部原始候选`, async () => {
+for (const name of ['texas-prop-beer', 'zhajinhua-prop-beer', 'texas-prop-tea', 'zhajinhua-prop-water']) test(`${name} 同一触发通过双区域无损采集并保存全部原始候选`, async () => {
   const regions = [{ x: 0, y: 460, width: 180, height: 230 }, { x: 120, y: 700, width: 220, height: 340 }];
   const phases = ['start', 'peak', 'changed'].map(phase => [
     readFileSync(new URL(`${name}-${phase}.png`, snapshots)),

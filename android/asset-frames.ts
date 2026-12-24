@@ -12,7 +12,7 @@ type Collected = { samples: AssetSamples; receiver: Buffer[]; flight: Buffer[]; 
  * @param name - 本轮素材名称。
  */
 export function denseFlightAsset(name: string): boolean {
-  return ['texas-prop-beer', 'zhajinhua-prop-beer', 'texas-prop-tea'].includes(name);
+  return ['texas-prop-beer', 'zhajinhua-prop-beer', 'texas-prop-tea', 'zhajinhua-prop-water'].includes(name);
 }
 
 /** 同一次真实消息采集接收者与飞行区域，保留完整原始采样。
