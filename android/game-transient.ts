@@ -69,10 +69,11 @@ async function stableTransientFrames(frames: Frame[], resource: string, expected
  * @param testInfo - 当前测试报告。
  * @param backgroundMasks - 提示出现前准备的背景动态区域。
  * @param expectedText - 操作分支应出现的语义文字。
+ * @param trigger - 设备确认采集就绪后，通过独立输入通道触发提示。
  */
 export async function captureToast(device: AndroidDevice, name: string, testInfo: TestInfo,
-  backgroundMasks: ScreenshotMask[], expectedText?: string): Promise<void> {
-  await captureTransient(device, name, testInfo, backgroundMasks, 'toastText1', expectedText, undefined, true);
+  backgroundMasks: ScreenshotMask[], expectedText?: string, trigger?: () => Promise<string | void>): Promise<void> {
+  await captureTransient(device, name, testInfo, backgroundMasks, 'toastText1', expectedText, trigger, true);
 }
 
 /**
