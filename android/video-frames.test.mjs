@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { PNG } from 'pngjs';
 import { loadGameFlow } from './game-flow-fixture.mjs';
+
+const require = createRequire(import.meta.url);
+const { decodeSourceFrames } = require('./video-frames.ts');
 
 /** 用外部进程和文件边界替身运行生产录屏器，验证失败时的原片保留顺序。
  * @param options - 可注入触发、解码、拉取、报告和清理错误。
@@ -116,4 +124,26 @@ test('解码失败时原片已经保存，不重复附加或覆盖解码错误',
   await assert.rejects(scene.run(), error => error === failure);
   assert.equal(scene.events.filter(event => event[0] === 'attach').length, 1);
   assert.equal(scene.events.filter(event => event[0] === 'pull').length, 1);
+});
+
+test('按源帧时间解码，保留落在同一个 30fps 取样间隔的短相位', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'clrn-video-pts-'));
+  const video = path.join(directory, 'variable-frame-rate.mp4');
+  const output = path.join(directory, 'frames');
+  const region = { x: 360, y: 1054, width: 137, height: 102 };
+  try {
+    mkdirSync(output);
+    // 合成片段只测试解码：红帧位于 520ms，紧邻 510ms 和 530ms 的黑帧。
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=black:size=240x426:duration=2.2:rate=100',
+      '-vf', "drawbox=x=0:y=0:w=240:h=426:color=red:t=fill:enable='eq(n,52)',select='not(mod(n,10))+between(n,51,53)'",
+      '-vsync', '0', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', video]);
+    const frames = decodeSourceFrames(video, output, region);
+    assert.equal(frames.length, 25);
+    assert.deepEqual(frames.slice(5, 9).map(frame => frame.capturedAt), [500, 510, 520, 530]);
+    const image = PNG.sync.read(frames[7].png);
+    assert.deepEqual([image.width, image.height], [137, 102]);
+    assert.ok(image.data[0] > 200 && image.data[1] < 20 && image.data[2] < 20);
+    assert.ok(PNG.sync.read(frames[6].png).data[0] < 20);
+    assert.ok(PNG.sync.read(frames[8].png).data[0] < 20);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
