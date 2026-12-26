@@ -13,7 +13,7 @@ import { captureMovingKeyframes } from './loop-keyframes';
 import type { ScreenshotBounds, ScreenshotMask } from './screenshot';
 
 type Trigger = () => Promise<string | void>;
-export type TransientTrigger = Trigger | { prepareForSampler: () => Promise<Trigger> };
+export type TransientTrigger = Trigger | { expectedText: string; prepareForSampler: () => Promise<Trigger> };
 
 /**
  * 使原生控件边界及绘制余量落到实际截图的整数像素。
@@ -220,8 +220,10 @@ async function captureCountdown(device: AndroidDevice, name: string, testInfo: T
 async function captureTriggeredToast(context: CaptureContext, trigger: TransientTrigger): Promise<void> {
   const { device, name, testInfo, masks } = context;
   if (typeof trigger !== 'function') {
+    const expectedText = trigger.expectedText.trim();
+    expect(expectedText, '预启动采集时必须指定原生提示文字').not.toBe('');
     const press = await trigger.prepareForSampler();
-    await captureToast(device, name, testInfo, masks, undefined, press);
+    await captureToast(device, name, testInfo, masks, expectedText, press);
     return;
   }
   const expected = await trigger();
