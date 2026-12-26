@@ -36,7 +36,7 @@ class AndroidVisualProxy:
         self.selection_faults = SelectionFaults(scene)
         self.presentation = AccountPresentation()
         self.club_search_fixture = ClubSearchFixture()
-        self.buy_in_message_retry = BuyInMessageRetry(os.environ['MITMPROXY_CONTROL_TOKEN'])
+        self.buy_in_message_retry = BuyInMessageRetry(os.environ['MITMPROXY_CONTROL_TOKEN'], http.Response.make)
         self.records = None
         self.game = None
         self.game_session = None

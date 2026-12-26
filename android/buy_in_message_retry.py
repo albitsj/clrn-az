@@ -4,17 +4,10 @@ import asyncio
 import json
 from urllib.parse import parse_qs, urlsplit
 
-from mitmproxy import http
-
 CONTROL_HOST = 'test-mitmproxy.invalid'
 CONTROL_PATH = '/android/buy-in-message-retry'
 MODES = ('off', 'fail', 'hold-failure', 'empty', 'processed')
 APPLICANT = '带入验收玩家'
-
-
-def send(flow, status, body):
-    """发送代理控制状态或业务场景响应。"""
-    flow.response = http.Response.make(status, json.dumps(body).encode(), {'Content-Type': 'application/json'})
 
 
 def applications(mode):
@@ -30,21 +23,26 @@ def applications(mode):
 class BuyInMessageRetry:
     """按真实请求的标签及登录账号限定模拟响应，日志只返回固定标签和计数。"""
 
-    def __init__(self, control_token):
+    def __init__(self, control_token, make_response):
         self.control_token = control_token
+        self.make_response = make_response
         self.modes = {'pending': 'off', 'processed': 'off'}
         self.requests = {'pending': 0, 'processed': 0}
         self.release = asyncio.Event()
 
+    def send(self, flow, status, body):
+        """由调用侧的 HTTP 适配器将夹具结果写入当前流。"""
+        flow.response = self.make_response(status, json.dumps(body).encode(), {'Content-Type': 'application/json'})
+
     def control(self, flow):
         """仅在已有认证控制通道接受固定模式；切换模式会放行等待中的故障响应。"""
         if flow.request.headers.get('X-E2E-Control-Token') != self.control_token:
-            send(flow, 403, {})
+            self.send(flow, 403, {})
             return
         if flow.request.method == 'POST' and not self.configure(flow):
-            send(flow, 400, {})
+            self.send(flow, 400, {})
             return
-        send(flow, 200, {'requests': self.requests})
+        self.send(flow, 200, {'requests': self.requests})
 
     def configure(self, flow):
         """解析控制开关并释放正在等待的失败响应。"""
@@ -85,6 +83,6 @@ class BuyInMessageRetry:
                 pass
         if mode in ('fail', 'hold-failure'):
             # 429 是临时请求失败，不触发 BaseApi 对 5xx 的内部切线重发。
-            send(flow, 429, {'ok': False, 'error': 'buy_in_unavailable'})
+            self.send(flow, 429, {'ok': False, 'error': 'buy_in_unavailable'})
             return
-        send(flow, 200, {'ok': True, 'result': {'applications': applications(mode), 'next_page': None}})
+        self.send(flow, 200, {'ok': True, 'result': {'applications': applications(mode), 'next_page': None}})

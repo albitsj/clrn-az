@@ -1,6 +1,7 @@
 """核对原生带入错误夹具的授权、请求边界和受控放行。"""
 
 import asyncio
+import json
 import unittest
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -15,6 +16,11 @@ def flow(path, method='GET', host='api.shafayouxi.org', body=None, token=None):
         path=path, method=method, host=host, headers=headers, json=lambda: body))
 
 
+def response(status_code, content, headers):
+    """通过纯 Python 对象验证输出，普通仓库检查不依赖 mitmproxy 安装。"""
+    return SimpleNamespace(status_code=status_code, json=lambda: json.loads(content), headers=headers)
+
+
 async def send(fixture, request):
     """模拟已在外层确认真实登录账号的请求。"""
     await fixture.request(request, urlsplit(request.request.path).path, 'self')
@@ -23,7 +29,7 @@ async def send(fixture, request):
 
 class BuyInMessageRetryTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.fixture = BuyInMessageRetry('test-token')
+        self.fixture = BuyInMessageRetry('test-token', response)
         self.pending_path = '/v10/buy_in/auditor/self/applications/pending'
 
     async def configure(self, mode, token='test-token'):
