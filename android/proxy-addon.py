@@ -6,11 +6,13 @@ import json
 import os
 import re
 import sys
+from functools import partial
 from pathlib import Path
 from urllib.parse import urlsplit
 from mitmproxy import ctx, http
 from presentation import AccountPresentation
 from club_search_fixture import ClubSearchFixture
+from buy_in_message_retry import BuyInMessageRetry
 from username_lookup import username_lookup_response
 from game_session import GameSession
 from launch_network import LaunchNetwork
@@ -34,6 +36,7 @@ class AndroidVisualProxy:
         self.selection_faults = SelectionFaults(scene)
         self.presentation = AccountPresentation()
         self.club_search_fixture = ClubSearchFixture()
+        self.buy_in_message_retry = BuyInMessageRetry(os.environ['MITMPROXY_CONTROL_TOKEN'])
         self.records = None
         self.game = None
         self.game_session = None
@@ -205,7 +208,8 @@ class AndroidVisualProxy:
                 flow.request.method in ('OPTIONS', 'CONNECT') or not is_staging(flow.request.host)):
             self.fixtures.request(flow)
             return
-        for handler in (self.network_request, self.username_request, self.club_search_request,
+        buy_in_request = partial(self.buy_in_message_retry.request, user_id=self.presentation.user_id)
+        for handler in (self.network_request, self.username_request, self.club_search_request, buy_in_request,
                         self.club_rooms_request, self.auto_rebuy_request, self.invitable_request,
                         self.skeleton_request, self.slot_request, self.matching_request, self.session_request):
             await handler(flow, path)
