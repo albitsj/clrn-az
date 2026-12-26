@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import type { AndroidDevice } from 'playwright';
 import type { Mitmproxy } from '../../e2e/helpers/mitmproxy-client';
-import { artifacts, launchApplication, waitForHall } from '../device';
+import { adb, artifacts, launchApplication, waitForHall } from '../device';
 import { selectLanguage, signIn, tap } from '../navigation';
 import { waitAbsent } from '../native-state';
 import { withAndroidProxy } from '../proxy';
@@ -74,9 +74,16 @@ async function verifyProcessedRefresh(device: AndroidDevice, proxy: Mitmproxy): 
   await device.tap(retry);
   await device.wait(applicant);
   const refresh = await configure(proxy, 'processed', 'fail');
-  const { x, y, width, height } = (await device.info({ res: 'game-buy-in-application-list' })).bounds;
-  await device.input.swipe({ x: x + width / 2, y: y + height / 4 },
-    [{ x: x + width / 2, y: y + height * 3 / 4 }], 24);
+  const { bounds: listBounds } = await device.info({ res: 'game-buy-in-application-list' });
+  const { bounds: rowBounds } = await device.info({ res: 'game-buy-in-application-item' });
+  // 下拉从实际第一条记录开始，避免手势落在不足一屏时列表下方的空白。
+  const horizontal = String(Math.round(rowBounds.x + rowBounds.width / 2));
+  const from = String(Math.round(rowBounds.y + rowBounds.height / 4));
+  const to = String(Math.round(listBounds.y + listBounds.height * 0.85));
+  adb('shell', 'input', 'swipe', horizontal, from, horizontal, to, '600');
+  await expect.poll(async () => (await proxy.command<Status>(control)).requests.processed,
+    { message: '从已显示的数据行下拉后应实际发出一次首页刷新请求' })
+    .toBe(refresh.requests.processed + 1);
   await device.wait(compactError);
   await device.wait(applicant);
   const recovery = await configure(proxy, 'processed', 'processed');
@@ -105,6 +112,10 @@ if (process.env.ANDROID_FILTER?.includes('MESSAGE-7604')) {
         throw error;
       } finally {
         try {
+          const status = await proxy.command<Status>(control);
+          await testInfo.attach('buy-in-request-counts', {
+            body: JSON.stringify(status.requests), contentType: 'application/json',
+          });
           await configure(proxy, 'pending', 'off');
           await configure(proxy, 'processed', 'off');
           await testInfo.attach('build-info', { path: `${artifacts}/build-info.json`, contentType: 'application/json' });
