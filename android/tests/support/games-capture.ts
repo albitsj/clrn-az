@@ -1,7 +1,7 @@
 import { expect, type TestInfo } from '@playwright/test';
 import type { AndroidDevice } from 'playwright';
 import type { VisualScenario } from '../../../visual/scenarioTypes';
-import { captureGame } from '../../game-capture';
+import { captureGame, type TransientTrigger } from '../../game-capture';
 import type { ScreenshotMask } from '../../screenshot';
 import { gameAnimation } from './games-plan';
 
@@ -34,7 +34,7 @@ export function gameSnapshots(device: AndroidDevice, scenario: VisualScenario, l
      * @param masks - 已检测到的动态区域。
      * @param triggerTransient - 遮罩准备后触发提示。
      */
-    async capture(state: string, masks: ScreenshotMask[] = [], triggerTransient?: () => Promise<string | void>): Promise<void> {
+    async capture(state: string, masks: ScreenshotMask[] = [], triggerTransient?: TransientTrigger): Promise<void> {
       expect(state).toBe(states[index]);
       console.log(`ANDROID > ${suite} 截图状态 ${state}`);
       await captureGame(device, `${locale}-${scenario.pageLabel.replaceAll('_', '-')}-${state.replaceAll('_', '-')}`, testInfo,

@@ -6,6 +6,7 @@ import { restoreTable, type Street, type TableOptions } from '../e2e/helpers/gam
 import type { Mitmproxy } from '../e2e/helpers/mitmproxy-client';
 import { motionParts, samePixels } from './motion-regions';
 import { adb } from './device';
+import type { TransientTrigger } from './game-capture';
 import { gameGone, gameNodes, gameReady, gameSemanticText, gameTap, gameScreenshot, type NativeNode } from './game-controls';
 import { gameMenu } from './game-pregame';
 import { gameCardNames, replay } from './game-replay';
@@ -14,7 +15,7 @@ import type { ScreenshotMask } from './screenshot';
 export type TexasContext = {
   device: AndroidDevice; proxy: Mitmproxy; room: string; self: string;
   animationInfo?: TestInfo;
-  capture(state: string, masks?: ScreenshotMask[], triggerTransient?: () => Promise<string | void>): Promise<void>;
+  capture(state: string, masks?: ScreenshotMask[], triggerTransient?: TransientTrigger): Promise<void>;
 };
 
 // 与动作标签录屏共用同一区域，不包含头像倒计时。

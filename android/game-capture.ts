@@ -12,6 +12,9 @@ import { verifyLoopAnimation } from './loop-animation';
 import { captureMovingKeyframes } from './loop-keyframes';
 import type { ScreenshotBounds, ScreenshotMask } from './screenshot';
 
+type Trigger = () => Promise<string | void>;
+export type TransientTrigger = Trigger | { prepareForSampler: () => Promise<Trigger> };
+
 /**
  * 使原生控件边界及绘制余量落到实际截图的整数像素。
  * @param bounds - 原生控件边界。
@@ -36,7 +39,7 @@ function pixelBounds(bounds: ScreenshotBounds): ScreenshotBounds {
  * @param reconnectRetry - 同一张截图已在真实重连结束后重新采集一次。
  */
 export async function captureGame(device: AndroidDevice, name: string, testInfo: TestInfo, transientMarker?: string,
-  expectedAlertMarker?: string, inputMasks?: ScreenshotMask[], triggerTransient?: () => Promise<string | void>,
+  expectedAlertMarker?: string, inputMasks?: ScreenshotMask[], triggerTransient?: TransientTrigger,
   reconnectRetry?: boolean): Promise<void> {
   inputMasks = captureInputMasks(inputMasks);
   validateTrigger(transientMarker, triggerTransient);
@@ -58,17 +61,17 @@ export async function captureGame(device: AndroidDevice, name: string, testInfo:
 
 type CaptureContext = {
   device: AndroidDevice; name: string; testInfo: TestInfo; transientMarker?: string; expectedAlertMarker?: string;
-  inputMasks: ScreenshotMask[]; masks: ScreenshotMask[]; triggerTransient?: () => Promise<string | void>; reconnectRetry: boolean;
+  inputMasks: ScreenshotMask[]; masks: ScreenshotMask[]; triggerTransient?: TransientTrigger; reconnectRetry: boolean;
 };
 
 /** 选择短提示专用采集器或普通页面比较。
  * @param context - 已准备遮罩的采集状态。
  */
 async function capturePrepared(context: CaptureContext): Promise<void> {
-  const { device, name, testInfo, masks, triggerTransient, transientMarker } = context;
+  const { triggerTransient, transientMarker } = context;
   if (!triggerTransient) { await captureOrdinary(context); return; }
   if (transientMarker === 'toastText1') await captureTriggeredToast(context, triggerTransient);
-  else await capturePredictionResult(device, name, testInfo, masks, triggerTransient);
+  else await captureTriggeredPrediction(context, triggerTransient);
 }
 
 /** 普通页面仍检查提示的前后可见性，只对房间重连执行一次重采。
@@ -95,7 +98,7 @@ function captureInputMasks(masks: ScreenshotMask[] = []): ScreenshotMask[] { ret
  * @param marker - 目标提示标记。
  * @param trigger - 当前真实触发器。
  */
-function validateTrigger(marker?: string, trigger?: () => Promise<string | void>): void {
+function validateTrigger(marker?: string, trigger?: TransientTrigger): void {
   if (!trigger) return;
   if (!['toastText1', 'bet-next-hand-result-amount'].includes(String(marker))) {
     throw new Error('提前准备遮罩仅用于已核对的短时提示。');
@@ -210,13 +213,28 @@ async function captureCountdown(device: AndroidDevice, name: string, testInfo: T
   await captureMovingKeyframes(device, `${name}-countdown`, testInfo, regions);
 }
 
-/** Toast 的触发先于其专用采集器，保留原来的预期文字处理。
+/** 已准备好独立输入的 Toast 可以在设备确认就绪后触发。
  * @param context - 已准备的截图状态。
  * @param trigger - 真实触发器。
  */
-async function captureTriggeredToast(context: CaptureContext, trigger: () => Promise<string | void>): Promise<void> {
+async function captureTriggeredToast(context: CaptureContext, trigger: TransientTrigger): Promise<void> {
+  const { device, name, testInfo, masks } = context;
+  if (typeof trigger !== 'function') {
+    const press = await trigger.prepareForSampler();
+    await captureToast(device, name, testInfo, masks, undefined, press);
+    return;
+  }
   const expected = await trigger();
-  await captureToast(context.device, context.name, context.testInfo, context.masks, expected || undefined);
+  await captureToast(device, name, testInfo, masks, expected || undefined);
+}
+
+/** 预测继续使用返回预期金额的回放事件。
+ * @param context - 已准备的截图状态。
+ * @param trigger - 真实触发器。
+ */
+async function captureTriggeredPrediction(context: CaptureContext, trigger: TransientTrigger): Promise<void> {
+  if (typeof trigger !== 'function') throw new Error('仅 Toast 可以在采集前准备独立输入。');
+  await capturePredictionResult(context.device, context.name, context.testInfo, context.masks, trigger);
 }
 
 /** 普通页面与升级提示等待前景面板稳定。

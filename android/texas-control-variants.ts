@@ -1,7 +1,8 @@
 import { expect } from '@playwright/test';
 import { REPLAY_PLAYER_IDS } from '../e2e/helpers/game-scenes';
 import { adb } from './device';
-import { flattenNodes, gameGone, gameNodes, gameReady, gameSemanticText, gameTap } from './game-controls';
+import type { TransientTrigger } from './game-capture';
+import { flattenNodes, gameGone, gameNodes, gameReady, gameSemanticText, gameTap, gameTapTarget } from './game-controls';
 import { closeGameMask } from './game-pregame';
 import { gameTapText, restoreTexas, texasEvents, type TexasContext } from './texas-support';
 
@@ -93,9 +94,22 @@ async function captureAccurateRaiseInput(context: TexasContext): Promise<void> {
   for (let index = 0; index < 3; index++) await gameTap(device, 'texas-holdem-operation-accurate-bet-backspace-button');
   await gameTap(device, 'texas-holdem-operation-accurate-bet-number-button-1');
   await gameReady(device, 'accurate-bet-value-text', '1');
-  await capture('accurate_raise_minimum_error', [], async () => {
-    await gameTap(device, 'texas-holdem-operation-accurate-bet-confirm-button', true);
-    return '40';
-  });
+  await capture('accurate_raise_minimum_error', [], accurateRaiseConfirm(device));
   await closeGameMask(device, 'accurate-bet-popup-container');
+}
+
+/** 在背景检查完成后读取仍稳定的确认按钮。
+ * @param device - 当前原生设备。
+ */
+function accurateRaiseConfirm(device: TexasContext['device']): TransientTrigger {
+  return {
+    /** 采集期间原生驱动正忙，使用刚确认的真实按钮坐标经 ADB 触发。 */
+    async prepareForSampler() {
+      const { bounds } = await gameTapTarget(device, 'texas-holdem-operation-accurate-bet-confirm-button');
+      const x = String(Math.round(bounds.x + bounds.width / 2));
+      const y = String(Math.round(bounds.y + bounds.height / 2));
+      /** 设备就绪后只点击一次，并保留最小金额断言。 */
+      return async () => { adb('shell', 'input', 'tap', x, y); return '40'; };
+    },
+  };
 }
