@@ -22,7 +22,7 @@ export async function collectTransientFrames(device: AndroidDevice, resource: st
   const window: Window = { token: randomUUID(), events: [] };
   const timeout = new AbortController();
   mark(window, 'requested');
-  const pending = nativeFrames(device, resource, window.token);
+  const pending = nativeFrames(device, resource, window.token, Boolean(trigger) && resource === 'toastText1');
   // 即使触发失败或等待就绪超时，驱动的后续拒绝也不能成为未处理异常。
   pending.catch(() => undefined);
   try {
@@ -41,11 +41,12 @@ export async function collectTransientFrames(device: AndroidDevice, resource: st
  * @param device - 原生设备。
  * @param resource - 提示标记。
  * @param readyToken - 不包含用户信息的本次随机标记。
+ * @param refreshToast - 为已预启动采集的 Toast 刷新当前原生节点。
  */
-function nativeFrames(device: AndroidDevice, resource: string, readyToken: string): Promise<TransientFrame[]> {
+function nativeFrames(device: AndroidDevice, resource: string, readyToken: string, refreshToast: boolean): Promise<TransientFrame[]> {
   const implementation = (device as unknown as { _connection: { toImpl(device: AndroidDevice): {
     _send(method: string, params: object): Promise<TransientFrame[]> } } })._connection.toImpl(device);
-  return implementation._send('transientFrames', { resource, readyToken });
+  return implementation._send('transientFrames', { resource, readyToken, refreshToast });
 }
 
 /** 就绪确认通过独立 ADB shell 读取，不能向忙碌的驱动排队查询。

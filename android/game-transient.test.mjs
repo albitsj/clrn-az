@@ -25,6 +25,7 @@ async function toastOrder(waitForSampler) {
       if (method === 'tree') return tree;
       assert.equal(method, 'transientFrames');
       assert.equal(parameters.resource, 'toastText1');
+      assert.equal(parameters.refreshToast, waitForSampler);
       token = parameters.readyToken;
       order.push('采集');
       if (order.includes('触发')) return [];
@@ -64,6 +65,7 @@ test('预测结果先开始原生采集再发送事件，缺少真实提示帧�
     _send: (method, parameters) => {
       assert.equal(method, 'transientFrames');
       assert.equal(parameters.resource, 'bet-next-hand-result-amount');
+      assert.equal(parameters.refreshToast, false);
       token = parameters.readyToken;
       order.push('开始采集');
       return new Promise(resolve => { finish = resolve; });
