@@ -4,6 +4,7 @@ import type { AndroidDevice } from 'playwright';
 import type { Mitmproxy } from '../../e2e/helpers/mitmproxy-client';
 import { artifacts, launchApplication, waitForHall } from '../device';
 import { selectLanguage, signIn, tap } from '../navigation';
+import { waitAbsent } from '../native-state';
 import { withAndroidProxy } from '../proxy';
 import { captureDeviceFailure, closeDevice } from './support/lifecycle';
 import { androidLocale } from './support/selection';
@@ -40,7 +41,7 @@ async function verifyPendingRetry(device: AndroidDevice, proxy: Mitmproxy): Prom
   const initial = await configure(proxy, 'pending', 'fail');
   await tap(device, 'message-notification-item-buy-in');
   await device.wait(fullError);
-  await device.wait({ res: 'empty-page-text' }, { state: 'gone' });
+  await waitAbsent(device, { res: 'empty-page-text' });
   const inFlight = await configure(proxy, 'pending', 'hold-failure');
   expect(inFlight.requests.pending).toBeGreaterThan(initial.requests.pending);
   await device.tap(retry);
@@ -55,7 +56,7 @@ async function verifyPendingRetry(device: AndroidDevice, proxy: Mitmproxy): Prom
   await configure(proxy, 'pending', 'empty');
   await device.tap(retry);
   await device.wait({ res: 'empty-page-text' });
-  await device.wait(fullError, { state: 'gone' });
+  await waitAbsent(device, fullError);
   expect((await proxy.command<Status>(control)).requests.pending).toBe(failed.requests.pending + 1);
 }
 
@@ -81,7 +82,7 @@ async function verifyProcessedRefresh(device: AndroidDevice, proxy: Mitmproxy): 
   const recovery = await configure(proxy, 'processed', 'processed');
   expect(recovery.requests.processed).toBe(refresh.requests.processed + 1);
   await device.tap(retry);
-  await device.wait(compactError, { state: 'gone' });
+  await waitAbsent(device, compactError);
   await device.wait(applicant);
   expect((await proxy.command<Status>(control)).requests.processed).toBe(recovery.requests.processed + 1);
 }
