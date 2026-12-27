@@ -1,5 +1,5 @@
 /** 录制真实 Android 转场，待弹窗布局可用后按同一边界解码关键帧。 */
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -8,6 +8,8 @@ import { adb } from './device';
 import type { ScreenshotBounds } from './screenshot';
 
 export type AnimationRegion = ScreenshotBounds | (() => Promise<ScreenshotBounds>);
+type VideoFrame = { capturedAt: number; png: Buffer };
+type VideoDecoder<Frame> = (video: string, output: string, region: ScreenshotBounds) => Frame[];
 
 /**
  * 用 SurfaceFlinger 录屏采集短于单次 UiAutomation 截图间隔的转场。
@@ -18,6 +20,29 @@ export type AnimationRegion = ScreenshotBounds | (() => Promise<ScreenshotBounds
  */
 export async function recordNativeVideoFrames(name: string, region: AnimationRegion,
   trigger: () => unknown, testInfo: TestInfo): Promise<Buffer[]> {
+  return recordVideo(name, region, trigger, testInfo, decodeResampledFrames);
+}
+
+/** 保留起手牌录屏的全部源帧和实际显示时间。
+ * @param name - 本次录屏名称。
+ * @param region - 原有比较范围。
+ * @param trigger - 同一次真实转场入口。
+ * @param testInfo - 原始录像和失败证据的报告。
+ */
+export async function recordNativeVideoFramesWithSourceTime(name: string, region: AnimationRegion,
+  trigger: () => unknown, testInfo: TestInfo): Promise<VideoFrame[]> {
+  return recordVideo(name, region, trigger, testInfo, decodeSourceFrames);
+}
+
+/** 启动设备录屏，保存原片后解码。
+ * @param name - 本次录屏名称。
+ * @param region - 原有比较范围。
+ * @param trigger - 同一次真实转场入口。
+ * @param testInfo - 原始录像和失败证据的报告。
+ * @param decode - 读取原片的空间裁切及帧时间策略。
+ */
+async function recordVideo<Frame>(name: string, region: AnimationRegion, trigger: () => unknown,
+  testInfo: TestInfo, decode: VideoDecoder<Frame>): Promise<Frame[]> {
   const serial = process.env.ANDROID_SERIAL || '';
   if (!/^emulator-\d+$/.test(serial)) throw new Error('录屏仅允许专用 Android 模拟器。');
   const directory = path.resolve('.ttyctl', `video-${name}-${Date.now()}`);
@@ -45,14 +70,9 @@ export async function recordNativeVideoFrames(name: string, region: AnimationReg
     attached = true;
     const frames = path.join(directory, 'frames');
     mkdirSync(frames);
-    const { x, y, width, height } = typeof region === 'function' ? await region() : region;
-    execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', video, '-vf',
-      `fps=30,scale=720:1280:flags=lanczos,crop=${width}:${height}:${x}:${y}`,
-      path.join(frames, 'frame-%04d.png')],
-    { timeout: 30_000 });
-    const files = readdirSync(frames).filter(file => file.endsWith('.png')).sort();
-    if (files.length < 20) throw new Error('原生录屏不足 20 帧，无法审查弹层转场。');
-    return files.map(file => readFileSync(path.join(frames, file)));
+    const decoded = decode(video, frames, typeof region === 'function' ? await region() : region);
+    if (decoded.length < 20) throw new Error('原生录屏不足 20 帧，无法审查弹层转场。');
+    return decoded;
   } catch (failure) {
     // 入口核对或点击失败时也先停录并保存原片，不能在 finally 中直接删除现场。
     stopRecorder(recorder);
@@ -65,6 +85,52 @@ export async function recordNativeVideoFrames(name: string, region: AnimationReg
     stopRecorder(recorder);
     try { adb('shell', 'rm', '-f', remote); } catch { /* 清理失败不能覆盖原始采集错误。 */ }
   }
+}
+
+/** 两种解码使用相同的空间缩放和裁切。
+ * @param region - 原有比较范围。
+ */
+function cropFilter({ x, y, width, height }: ScreenshotBounds): string {
+  return `scale=720:1280:flags=lanczos,crop=${width}:${height}:${x}:${y}`;
+}
+
+/** 按文件顺序读取已解码的 PNG。
+ * @param output - 本次独立的输出目录。
+ */
+function readFrames(output: string): Buffer[] {
+  return readdirSync(output).filter(file => file.endsWith('.png')).sort()
+    .map(file => readFileSync(path.join(output, file)));
+}
+
+/** 保留其他转场一直使用的固定帧率解码。
+ * @param video - 原始录像。
+ * @param output - 本次独立的输出目录。
+ * @param region - 原有比较范围。
+ */
+function decodeResampledFrames(video: string, output: string, region: ScreenshotBounds): Buffer[] {
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', video, '-vf', `fps=30,${cropFilter(region)}`,
+    path.join(output, 'frame-%04d.png')], { timeout: 30_000 });
+  return readFrames(output);
+}
+
+/** 每张 PNG 对应一帧真实录像及其显示时间。
+ * @param video - 原始录像。
+ * @param output - 本次独立的输出目录。
+ * @param region - 原有比较范围。
+ */
+export function decodeSourceFrames(video: string, output: string, region: ScreenshotBounds): VideoFrame[] {
+  const decoded = spawnSync('ffmpeg', ['-y', '-v', 'info', '-i', video, '-vf', `${cropFilter(region)},showinfo`,
+    '-vsync', '0', path.join(output, 'frame-%04d.png')], { encoding: 'utf8', timeout: 30_000 });
+  if (decoded.error) throw decoded.error;
+  if (decoded.status !== 0) throw new Error(`原生录屏解码失败：${decoded.stderr}`);
+  const times = [...decoded.stderr.matchAll(/\bn:\s*\d+\s+pts:\s*-?\d+\s+pts_time:(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?=\s|$)/gi)]
+    .map(match => Number(match[1]) * 1_000);
+  const frames = readFrames(output);
+  if (times.length !== frames.length) throw new Error('原生录屏帧与显示时间数量不一致。');
+  if (times.some((time, index) => !Number.isFinite(time) || (index > 0 && time < times[index - 1]))) {
+    throw new Error('原生录屏显示时间无效或倒序。');
+  }
+  return frames.map((png, index) => ({ capturedAt: times[index] - times[0], png }));
 }
 
 /** 只向仍运行的录屏进程发送一次结束信号。
