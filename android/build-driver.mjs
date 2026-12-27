@@ -23,6 +23,13 @@ const patched = source
   .replace('for (int i = 0; i < node.getChildCount(); ++i)\n      children.put(serializeA11yNode(node.getChild(i)));',
     'for (int i = 0; i < node.getChildCount(); ++i) {\n      AccessibilityNodeInfo child = node.getChild(i);\n      if (child != null) children.put(serializeA11yNode(child));\n    }')
   .replace('private static JSONObject tree(UiDevice device)', `
+  private static boolean visibleToastMarker(AccessibilityNodeInfo node, Rect viewport) {
+    if (node == null || !"toastText1".equals(node.getViewIdResourceName()) || !node.isVisibleToUser()) return false;
+    Rect bounds = new Rect();
+    node.getBoundsInScreen(bounds);
+    return !bounds.isEmpty() && Rect.intersects(bounds, viewport);
+  }
+
   // 短时提示只查询当前节点，避免前后断言重复序列化整棵牌桌树而错过提示。
   private static JSONObject marker(AccessibilityNodeInfo node, String resource) throws JSONException {
     if (node == null) return null;
@@ -37,6 +44,29 @@ const patched = source
       if (found != null) return found;
     }
     return null;
+  }
+
+  // 刷新已定位的提示。首次定位或节点失效时，在活跃窗口内一次按预期文字查询。
+  private static AccessibilityNodeInfo liveToast(AccessibilityNodeInfo root, AccessibilityNodeInfo previous,
+      Rect viewport, String expectedText) {
+    if (root == null) return null;
+    if (refreshVisibleToast(previous, root, viewport, expectedText)) return previous;
+    AccessibilityNodeInfo found = null;
+    for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(expectedText)) {
+      if (found != null && found.equals(node)) continue;
+      if (!visibleToastMarker(node, viewport) || !refreshVisibleToast(node, root, viewport, expectedText)) continue;
+      if (found != null) return null;
+      found = node;
+    }
+    return found;
+  }
+
+  private static boolean refreshVisibleToast(AccessibilityNodeInfo node, AccessibilityNodeInfo root,
+      Rect viewport, String expectedText) {
+    if (node == null || node.getWindowId() != root.getWindowId()
+        || !node.refresh() || !visibleToastMarker(node, viewport)) return false;
+    CharSequence text = node.getText();
+    return text != null && text.toString().contains(expectedText);
   }
 
   private static JSONObject tree(UiDevice device)`)
@@ -84,6 +114,12 @@ const patched = source
               // 先采集真实位图，再压缩传输，避免 PNG 编码耗尽短时提示的显示时间。
               java.util.ArrayList<android.graphics.Bitmap> bitmaps = new java.util.ArrayList<>();
               JSONArray frames = new JSONArray();
+              String resource = params.getString("resource");
+              String toastExpectedText = params.optString("toastExpectedText", "").trim();
+              boolean refreshToast = resource.equals("toastText1") && !toastExpectedText.isEmpty();
+              android.app.UiAutomation automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+              Rect viewport = refreshToast ? new Rect(0, 0, device.getDisplayWidth(), device.getDisplayHeight()) : null;
+              AccessibilityNodeInfo toastNode = null;
               String readyToken = params.getString("readyToken");
               android.util.Log.i("ClrnTransientReady", readyToken);
               long deadline = android.os.SystemClock.uptimeMillis() + 3000;
@@ -92,8 +128,14 @@ const patched = source
               int lostAfter = 0;
               try {
                 while (android.os.SystemClock.uptimeMillis() < deadline && bitmaps.size() < 8) {
-                  AccessibilityNodeInfo root = getRootA11yNode(device);
-                  JSONObject before = marker(root, params.getString("resource"));
+                  AccessibilityNodeInfo root = refreshToast ? automation.getRootInActiveWindow() : getRootA11yNode(device);
+                  JSONObject before;
+                  if (refreshToast) {
+                    toastNode = liveToast(root, toastNode, viewport, toastExpectedText);
+                    before = toastNode == null ? null : info(toastNode);
+                  } else {
+                    before = marker(root, resource);
+                  }
                   if (before == null) {
                     if (!bitmaps.isEmpty()) break;
                     android.os.SystemClock.sleep(20);
@@ -101,11 +143,23 @@ const patched = source
                   }
                   seenBefore++;
                   JSONObject panel = marker(root, "toastTouchableContainer");
-                  android.graphics.Bitmap frame = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+                  android.graphics.Bitmap frame = automation.takeScreenshot();
                   if (frame == null) throw new IllegalStateException("Native screenshot returned no bitmap");
                   long capturedAt = android.os.SystemClock.uptimeMillis();
-                  JSONObject after = marker(getRootA11yNode(device), params.getString("resource"));
-                  if (after == null) { lostAfter++; frame.recycle(); break; }
+                  JSONObject after;
+                  if (refreshToast) {
+                    toastNode = liveToast(automation.getRootInActiveWindow(), toastNode, viewport, toastExpectedText);
+                    after = toastNode == null ? null : info(toastNode);
+                  } else {
+                    after = marker(getRootA11yNode(device), resource);
+                  }
+                  if (after == null) {
+                    lostAfter++;
+                    frame.recycle();
+                    // 首个候选丢失不能充当稳定帧；已有有效帧时遇到间隔仍终止采集。
+                    if (refreshToast && bitmaps.isEmpty()) continue;
+                    break;
+                  }
                   bitmaps.add(frame);
                   frames.put(new JSONObject().put("before", before).put("after", after)
                     .put("panel", panel).put("capturedAt", capturedAt));
@@ -158,5 +212,5 @@ const output = path.resolve('.ttyctl/android-driver');
 mkdirSync(output, { recursive: true });
 copyFileSync(path.join(directory, 'app/build/outputs/apk/debug/app-debug.apk'), path.join(output, 'android-driver-target.apk'));
 copyFileSync(path.join(directory, 'app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk'), path.join(output, 'android-driver.apk'));
-writeFileSync(path.join(output, 'source.json'), JSON.stringify({ revision, patch: 10 }));
+writeFileSync(path.join(output, 'source.json'), JSON.stringify({ revision, patch: 12 }));
 console.log('原生控件驱动已构建，应用画面和动画保持原样。');

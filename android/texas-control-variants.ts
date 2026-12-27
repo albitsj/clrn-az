@@ -103,13 +103,14 @@ async function captureAccurateRaiseInput(context: TexasContext): Promise<void> {
  */
 function accurateRaiseConfirm(device: TexasContext['device']): TransientTrigger {
   return {
+    expectedText: '40',
     /** 采集期间原生驱动正忙，使用刚确认的真实按钮坐标经 ADB 触发。 */
     async prepareForSampler() {
       const { bounds } = await gameTapTarget(device, 'texas-holdem-operation-accurate-bet-confirm-button');
       const x = String(Math.round(bounds.x + bounds.width / 2));
       const y = String(Math.round(bounds.y + bounds.height / 2));
       /** 设备就绪后只点击一次，并保留最小金额断言。 */
-      return async () => { adb('shell', 'input', 'tap', x, y); return '40'; };
+      return async () => { adb('shell', 'input', 'tap', x, y); };
     },
   };
 }

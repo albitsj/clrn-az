@@ -14,6 +14,7 @@ const { capturePredictionResult, captureToast } = require('./game-transient.ts')
  */
 async function toastOrder(waitForSampler) {
   const order = [];
+  const expectedLookupText = waitForSampler ? '40' : undefined;
   const tree = { bounds: { x: 0, y: 0, width: 720, height: 1280 }, children: [] };
   let finish, token;
   const device = { _connection: { /** 返回本次测试的原生通道。 */ toImpl: () => ({
@@ -25,6 +26,7 @@ async function toastOrder(waitForSampler) {
       if (method === 'tree') return tree;
       assert.equal(method, 'transientFrames');
       assert.equal(parameters.resource, 'toastText1');
+      assert.equal(parameters.toastExpectedText, expectedLookupText);
       token = parameters.readyToken;
       order.push('采集');
       if (order.includes('触发')) return [];
@@ -34,6 +36,7 @@ async function toastOrder(waitForSampler) {
   /** 记录一次提示触发并让采集返回。 */
   const trigger = async () => { order.push('触发'); finish?.([]); return '40'; };
   const input = waitForSampler ? {
+    expectedText: '　40　',
     /** 在背景检查结束后准备独立输入。 */
     prepareForSampler: async () => { order.push('准备输入'); return trigger; },
   } : trigger;
@@ -64,6 +67,7 @@ test('预测结果先开始原生采集再发送事件，缺少真实提示帧�
     _send: (method, parameters) => {
       assert.equal(method, 'transientFrames');
       assert.equal(parameters.resource, 'bet-next-hand-result-amount');
+      assert.equal(parameters.toastExpectedText, undefined);
       token = parameters.readyToken;
       order.push('开始采集');
       return new Promise(resolve => { finish = resolve; });
