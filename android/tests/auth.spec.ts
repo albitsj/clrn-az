@@ -15,6 +15,8 @@ test('Android Staging 登录与找回密码页面视觉回归', async ({}, testI
     await device.tap({ res: 'settings-tab' });
     await device.tap({ res: 'sign-in-button' });
     await device.wait({ res: 'username-or-email-sign-in-button' });
+    await device.wait({ res: 'username-or-email-recommended-badge', text: 'Recommended' });
+    await device.wait({ res: 'separator-with-or-text', text: 'or' });
     await compareScreenshot(device, 'login-welcome', testInfo);
 
     // Staging 提示覆盖按钮中央，按实际控件边界点击仍可见的右侧，不隐藏提示或修改应用。
