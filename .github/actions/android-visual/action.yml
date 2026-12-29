@@ -112,7 +112,9 @@ runs:
         disable-spellchecker: true
         pre-emulator-launch-script: python3 android/ci_diagnostics.py install-emulator-wrapper
         emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -skin 720x1280
-        script: python3 android/ci_diagnostics.py run -- node android/run-visual.mjs
+        script: >-
+          bash -o pipefail -c 'python3 android/ci_diagnostics.py run -- node android/run-visual.mjs 2>&1 |
+          python3 android/ci_diagnostics.py redact-output'
     - name: 完成 Android 清理诊断
       if: always()
       env:
@@ -128,17 +130,14 @@ runs:
         path: android/artifacts/diagnostics/
         if-no-files-found: error
         retention-days: 7
-    - name: 保存报告、失败截图和构建身份
+    - name: 保存已验证的构建身份
       if: always()
       uses: actions/upload-artifact@v4
       with:
         name: android-staging-visual-${{ env.ANDROID_GROUP }}-${{ env.ANDROID_LOCALE }}-${{ env.ANDROID_DIAGNOSTICS_SHARD }}-${{ github.run_id }}-${{ github.run_attempt }}
         retention-days: 14
-        path: |
-          android/playwright-report/
-          android/test-results/
-          android/artifacts/current/build-info.json
-          android/artifacts/current/release.json
+        # 公开仓库不发布可能包含录屏、登录步骤或控件树的原始 Playwright 结果。
+        path: android/artifacts/current/build-info.json
     - name: 保存待审查基准
       if: always() && env.ANDROID_VISUAL_MODE == 'reference'
       uses: actions/upload-artifact@v4

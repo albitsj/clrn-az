@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 
-from diagnostics_io import BoundedLog, Redactor, capture
+from diagnostics_io import BoundedLog, Redactor, capture, relay_redacted_output
 from diagnostics_lifecycle import (
     failure, group_members, report, request_shutdown, run_test, stop_captures, stop_test, wait_emulator,
 )
@@ -256,9 +256,12 @@ def main():
         from diagnostics_wrappers import install
         install()
         return 0
+    if action == 'redact-output':
+        relay_redacted_output(sys.stdin.buffer, sys.stdout)
+        return 0
     if action == 'run' and len(sys.argv) > 3 and sys.argv[2] == '--':
         return run(sys.argv[3:])
-    raise SystemExit('usage: ci_diagnostics.py start|stop|snapshot|install-emulator-wrapper|run -- COMMAND')
+    raise SystemExit('usage: ci_diagnostics.py start|stop|snapshot|install-emulator-wrapper|redact-output|run -- COMMAND')
 
 
 if __name__ == '__main__':

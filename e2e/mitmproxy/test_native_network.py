@@ -50,6 +50,21 @@ class NativeReplayTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             proxy('unknown')
 
+    async def test_buy_in_retry_responds_through_the_native_proxy(self):
+        addon = proxy()
+        addon.presentation.user_id = SELF
+        command = flow('http://test-mitmproxy.invalid/android/buy-in-message-retry', 'POST',
+                       json.dumps({'tab': 'pending', 'mode': 'fail'}).encode(), 'test-token')
+        await addon.request(command)
+        self.assertEqual(command.response.status_code, 200)
+        own = flow(f'https://api.shafayouxi.org/v10/buy_in/auditor/{SELF}/applications/pending')
+        await addon.request(own)
+        self.assertEqual(own.response.status_code, 429)
+        self.assertEqual(own.response.json(), {'ok': False, 'error': 'buy_in_unavailable'})
+        other = flow(f'https://api.shafayouxi.org/v10/buy_in/auditor/{OTHER}/applications/pending')
+        await addon.request(other)
+        self.assertEqual(other.response.status_code, 200)
+
     async def test_all_native_modes_preserve_candidates_health_errors_and_preflight(self):
         for game, records in (('', False), ('texas-holdem', False), ('zhajinhua', False), ('', True)):
             addon = proxy(game, records)
