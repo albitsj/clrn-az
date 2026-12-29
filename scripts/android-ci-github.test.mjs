@@ -42,7 +42,7 @@ test('历史查找按 workflow、事件、分支、PR、来源仓库隔离，只
   assert.equal(loadHistory(current, run, historyApi([run, ...foreign])), null);
 });
 
-test('上一轮未完成、API 失败或产物缺失时抛出供上层回退，不使用更旧结果', () => {
+test('上一轮未完成、API 失败或规划日志缺失时抛出供上层回退，不使用更旧结果', () => {
   const previous = { ...run, id: 40, run_number: 4, status: 'in_progress' };
   assert.throws(() => loadHistory(current, run, historyApi([previous, { ...run, id: 30, run_number: 3 }])), /未结束/);
   assert.throws(() => loadHistory(current, run, { request: failApi }));
@@ -77,5 +77,5 @@ test('原生 failed-jobs 重跑沿用同 run 成功项，更新失败项；同 a
 /** 模拟 API 不可用。 */
 function failApi() { throw new Error('API unavailable'); }
 
-/** 模拟计划产物过期。 */
-function expiredPlan() { throw new Error('artifact expired'); }
+/** 模拟规划日志过期。 */
+function expiredPlan() { throw new Error('log expired'); }

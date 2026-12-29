@@ -73,11 +73,13 @@ jobs:
           for directory in e2e/mitmproxy visual/cases/club/mitmproxy visual/cases/game-record/mitmproxy visual/cases/texas-holdem/mitmproxy visual/cases/zhajinhua/mitmproxy; do
             python -m unittest discover -s "$directory" -p 'test_*.py'
           done
-      - name: 上传静态测量与仓库身份
+      - name: 显示静态测量身份
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: quality-reports-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/quality-reports/
-          if-no-files-found: error
-          retention-days: 14
+        run: |
+          for name in repository-sha comparison-base merge-parents npm-versions ruff-version; do
+            file="$RUNNER_TEMP/quality-reports/$name.txt"
+            if [ -f "$file" ]; then
+              printf '\n%s\n' "$name"
+              cat "$file"
+            fi
+          done

@@ -7,6 +7,12 @@ inputs:
   testing-token:
     description: Testing API token
     required: true
+  release-token:
+    description: Read-only GitHub token for the pinned Release
+    required: true
+  apk-sha256:
+    description: APK digest verified by the prerequisite job
+    required: true
 runs:
   using: composite
   steps:
@@ -46,14 +52,24 @@ runs:
         python -m unittest discover -s android -p 'test_*.py'
         python -m venv e2e/.venv
         e2e/.venv/bin/python -m pip install -r e2e/mitmproxy/requirements.txt
-    - name: 下载本轮已校验的固定 APK
-      uses: actions/download-artifact@v4
-      with:
-        name: android-visual-apk
-        path: android/artifacts/current
-    - name: 校验 APK 身份与摘要
+    - name: 从部署记录下载固定 Release APK
+      env:
+        GH_TOKEN: ${{ inputs.release-token }}
       shell: bash
-      run: node --input-type=module -e "import { readVerifiedBuild } from './android/release.mjs'; await readVerifiedBuild('android/artifacts/current')"
+      run: node android/download-release.mjs
+    - name: 校验 APK 与本轮准备任务一致
+      env:
+        EXPECTED_APK_SHA256: ${{ inputs.apk-sha256 }}
+      shell: bash
+      run: |
+        node --input-type=module -e '
+          import { readVerifiedBuild } from "./android/release.mjs";
+          const build = await readVerifiedBuild("android/artifacts/current");
+          if (build.package.sha256 !== process.env.EXPECTED_APK_SHA256) {
+            throw new Error("APK 摘要与本轮准备任务不一致，拒绝启动回归。");
+          }
+          console.log("已验证 APK 构建:", build.releaseTag, build.applicationCommit, build.package.sha256);
+        '
     - name: 安装原生控件测试驱动
       shell: bash
       run: npx playwright install android
@@ -61,12 +77,13 @@ runs:
       with:
         distribution: temurin
         java-version: '17'
-    - name: 下载固定原生驱动
+    - name: 读取准备任务使用的原生驱动缓存
       if: env.ANDROID_GROUP == 'texas' || env.ANDROID_GROUP == 'zhajinhua' || env.ANDROID_GROUP == 'guest' || env.ANDROID_GROUP == 'social' || env.ANDROID_GROUP == 'rooms' || env.ANDROID_GROUP == 'account'
-      uses: actions/download-artifact@v4
+      uses: actions/cache/restore@v4
       with:
-        name: android-visual-driver
         path: .ttyctl/android-driver
+        key: android-driver-${{ runner.os }}-${{ hashFiles('android/build-driver.mjs', 'android/asset-driver.mjs') }}
+        fail-on-cache-miss: true
     - name: 校验固定原生驱动产物
       if: env.ANDROID_GROUP == 'texas' || env.ANDROID_GROUP == 'zhajinhua' || env.ANDROID_GROUP == 'guest' || env.ANDROID_GROUP == 'social' || env.ANDROID_GROUP == 'rooms' || env.ANDROID_GROUP == 'account'
       shell: bash
@@ -120,29 +137,14 @@ runs:
         TESTING_API_TOKEN: ${{ inputs.testing-token }}
       shell: bash
       run: python3 android/ci_diagnostics.py stop
-    - name: 保存脱敏 Android 诊断
+    - name: 显示脱敏 Android 生命周期诊断
       if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: android-diagnostics-${{ env.ANDROID_GROUP }}-${{ env.ANDROID_LOCALE }}-${{ env.ANDROID_DIAGNOSTICS_SHARD }}-${{ github.run_id }}-${{ github.run_attempt }}
-        path: android/artifacts/diagnostics/
-        if-no-files-found: error
-        retention-days: 7
-    - name: 保存报告、失败截图和构建身份
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: android-staging-visual-${{ env.ANDROID_GROUP }}-${{ env.ANDROID_LOCALE }}-${{ env.ANDROID_DIAGNOSTICS_SHARD }}-${{ github.run_id }}-${{ github.run_attempt }}
-        retention-days: 14
-        path: |
-          android/playwright-report/
-          android/test-results/
-          android/artifacts/current/build-info.json
-          android/artifacts/current/release.json
-    - name: 保存待审查基准
-      if: always() && env.ANDROID_VISUAL_MODE == 'reference'
-      uses: actions/upload-artifact@v4
-      with:
-        name: android-staging-reference-${{ env.ANDROID_GROUP }}-${{ env.ANDROID_LOCALE }}-${{ env.ANDROID_DIAGNOSTICS_SHARD }}-${{ github.run_id }}-${{ github.run_attempt }}
-        path: android/snapshots/
-        retention-days: 14
+      shell: bash
+      run: |
+        for log in lifecycle cleanup; do
+          file="$ANDROID_DIAGNOSTICS_DIR/$log.log"
+          if [ -f "$file" ]; then
+            printf '\n%s\n' "$log"
+            tail -n 120 "$file" | sed 's/^/  /'
+          fi
+        done

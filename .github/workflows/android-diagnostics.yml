@@ -31,7 +31,7 @@ jobs:
       ANDROID_DIAGNOSTICS_DIR: ${{ github.workspace }}/android/artifacts/diagnostics
       ANDROID_DIAGNOSTICS_INTERVAL: '2'
       ANDROID_DIAGNOSTICS_TIMEOUT: '3'
-      # Deliberately public sentinel; its absence from uploaded logs proves filtering.
+      # Deliberately public sentinel; its absence from retained logs proves filtering.
       DIAGNOSTICS_SMOKE_TOKEN: ci-diagnostics-redaction-sentinel-793fa2
     steps:
       - uses: actions/checkout@v4
@@ -75,14 +75,16 @@ jobs:
           EMULATOR_OUTCOME: ${{ steps.emulator.outcome }}
           CLEANUP_OUTCOME: ${{ steps.cleanup.outcome }}
         run: python3 android/ci_diagnostics_smoke.py verify "$SMOKE_CASE" "$EMULATOR_OUTCOME" "$CLEANUP_OUTCOME"
-      - name: Upload verified diagnostics, including failure evidence
+      - name: Show smoke verification and lifecycle diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-diagnostics-smoke-${{ matrix.case }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: android/artifacts/diagnostics/
-          if-no-files-found: error
-          retention-days: 7
+        run: |
+          for name in smoke-validation.json lifecycle.log cleanup.log; do
+            file="$ANDROID_DIAGNOSTICS_DIR/$name"
+            if [ -f "$file" ]; then
+              printf '\n%s\n' "$name"
+              tail -n 120 "$file" | sed 's/^/  /'
+            fi
+          done
   next-account-slot:
     needs: diagnostics
     if: always()

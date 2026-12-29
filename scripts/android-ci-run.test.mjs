@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 /**
- * 在临时仓库执行真实规划器/门禁；gh 只读取离线 API/ZIP 响应，不能访问网络或真实账号。
+ * 在临时仓库执行真实规划器/门禁；gh 只读取离线 API/日志响应，不能访问网络或真实账号。
  * @param context - 自动清理临时文件的测试上下文。
  */
 function fixture(context) {
@@ -29,7 +29,8 @@ const fs = require('node:fs');
 const routes = JSON.parse(fs.readFileSync(process.env.TEST_API_ROUTES, 'utf8'));
 const route = routes[process.argv[3]];
 if (!route || route.error) { console.error('signed-url-secret-sentinel'); process.exit(1); }
-process.stdout.write(route.archive ? fs.readFileSync(route.archive) : JSON.stringify(route.json));
+if (route.log && !process.argv.includes('--allow-escape-sequences')) process.exit(1);
+process.stdout.write(route.log ?? JSON.stringify(route.json));
 `);
   chmodSync(gh, 0o755);
   return root;
@@ -79,16 +80,16 @@ test('真实 CLI 三轮修复：35 → 优先 1 失败且余项未启动 → 优
     const routes = { [`${prefix}/runs/${number}`]: { json: run },
       [`${prefix}/workflows/10/runs?event=pull_request&branch=fix&per_page=100&page=1`]: { json: { workflow_runs: previous ? [previous.run] : [] } } };
     if (previous) {
-      routes[`${prefix}/runs/${previous.run.id}/artifacts?name=android-ci-plan&per_page=100&page=1`] = {
-        json: { artifacts: [{ id: previous.run.id, name: 'android-ci-plan', expired: false }] } };
-      routes[`${prefix}/artifacts/${previous.run.id}/zip`] = { archive: previous.archive };
       routes[`${prefix}/runs/${previous.run.id}/jobs?filter=all&per_page=100&page=1`] = { json: { jobs: previous.jobs } };
+      routes[`${prefix}/jobs/${previous.run.id}/logs`] = { log: previous.log };
     }
     writeFileSync(join(root, 'routes.json'), JSON.stringify(routes));
     const planned = spawnSync(process.execPath, ['scripts/android-ci-run.mjs', 'plan'], { cwd: root, env, encoding: 'utf8' });
     assert.equal(planned.status, 0, planned.stderr);
     const planPath = join(root, '.ttyctl/android-ci/plan.json');
     const plan = JSON.parse(readFileSync(planPath, 'utf8'));
+    const encodedPlan = readFileSync(join(root, 'outputs'), 'utf8').split('\n').find(line => line.startsWith('plan=')).slice(5);
+    assert.deepEqual(JSON.parse(encodedPlan), plan);
     assert.equal(plan.sha, `head-${number}`);
     assert.equal(plan.checkoutSha, `merge-${number}`);
     assert.equal(plan.priority.length, number === 1 ? 0 : 1);
@@ -98,19 +99,19 @@ test('真实 CLI 三轮修复：35 → 优先 1 失败且余项未启动 → 优
     writeFileSync(join(root, 'routes.json'), JSON.stringify(routes));
     const needs = phaseResults(number);
     const completed = spawnSync(process.execPath, ['scripts/android-ci-run.mjs', 'complete'], {
-      cwd: root, encoding: 'utf8', env: { ...env, CI_ANDROID_NEEDS: JSON.stringify(needs) } });
+      cwd: root, encoding: 'utf8', env: { ...env, CI_ANDROID_PLAN: encodedPlan, CI_ANDROID_NEEDS: JSON.stringify(needs) } });
     assert.equal(completed.status, number === 3 ? 0 : 1, completed.stderr);
     const results = JSON.parse(readFileSync(join(root, '.ttyctl/android-ci/results.json'), 'utf8'));
     assert.equal(results.success, number === 3);
     if (number === 2) assert.equal(jobs.length, 1);
-    const archive = join(root, `plan-${number}.zip`);
-    execFileSync('zip', ['-j', archive, planPath], { stdio: 'pipe' });
-    previous = { run, archive, jobs };
+    const planner = { id: run.id, run_id: run.id, run_attempt: 1, name: 'accounts', status: 'completed', conclusion: 'success' };
+    const log = planned.stdout.split('\n').find(line => line.startsWith('ANDROID_CI_PLAN_V1 '));
+    previous = { run, log: `2026-12-29T00:00:00.0000000Z ${log}\n`, jobs: [...jobs, planner] };
   }
   assert.match(readFileSync(join(root, '.ttyctl/android-ci/summary.md'), 'utf8'), /全部 35 项成功/);
 });
 
-test('API 不可用和手动 full=true 均输出完整矩阵，不泄露下载地址；门禁 API 故障不能放行', context => {
+test('API 不可用和手动 full=true 均输出完整矩阵，不泄露日志地址；门禁 API 故障不能放行', context => {
   const root = fixture(context);
   const env = environment(root, 1);
   writeFileSync(join(root, 'routes.json'), '{}');
@@ -124,7 +125,7 @@ test('API 不可用和手动 full=true 均输出完整矩阵，不泄露下载�
     assert.ok(!readFileSync(join(root, '.ttyctl/android-ci/summary.md'), 'utf8').includes('signed-url-secret-sentinel'));
   }
   const failed = spawnSync(process.execPath, ['scripts/android-ci-run.mjs', 'complete'], {
-    cwd: root, encoding: 'utf8', env: { ...env, CI_ANDROID_NEEDS: '{}' } });
+    cwd: root, encoding: 'utf8', env: { ...env, CI_ANDROID_PLAN: readFileSync(join(root, '.ttyctl/android-ci/plan.json'), 'utf8'), CI_ANDROID_NEEDS: '{}' } });
   assert.equal(failed.status, 1);
   assert.equal(JSON.parse(readFileSync(join(root, '.ttyctl/android-ci/results.json'), 'utf8')).success, false);
 });

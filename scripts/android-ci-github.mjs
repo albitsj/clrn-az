@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+
+export const planLogPrefix = 'ANDROID_CI_PLAN_V1 ';
 
 /**
  * 使用 gh 的认证读取 JSON；任何网络错误交给规划器回退全量。
@@ -18,7 +17,7 @@ export function githubJson(endpoint, timeout = 30000) {
 }
 
 /**
- * 分页读取 jobs、artifacts 或 runs，不静默丢弃后续页。
+ * 分页读取 jobs 或 runs，不静默丢弃后续页。
  * @param endpoint - 含查询参数的 API 路径。
  * @param key - 返回数组属性。
  * @param request - 可替换的只读 API 接口。
@@ -35,32 +34,30 @@ export function githubPages(endpoint, key, request = githubJson) {
 }
 
 /**
- * 只读取已选历史运行的计划文件；不解压执行任何历史代码。
+ * 只读取已选历史运行的成功规划作业日志，缺失或重复的计划不能参与调度。
  * @param repository - owner/name。
  * @param run - 已验证范围的历史 workflow run。
- * @param request - 可替换的 JSON 接口。
+ * @param jobs - 历史运行经 attempt 去重的作业列表。
  */
-export function readHistoryPlan(repository, run, request = githubJson) {
-  const artifacts = githubPages(`repos/${repository}/actions/runs/${run.id}/artifacts?name=android-ci-plan`, 'artifacts', request);
-  const matches = artifacts.filter(item => item.name === 'android-ci-plan' && !item.expired);
-  if (matches.length !== 1) throw new Error('历史完整计划产物缺失或过期');
-  const directory = mkdtempSync(join(tmpdir(), 'android-ci-history-'));
-  try {
-    const archive = join(directory, 'plan.zip');
-    writeFileSync(archive, execFileSync('gh', ['api', `repos/${repository}/actions/artifacts/${matches[0].id}/zip`],
-      { timeout: 30000, maxBuffer: 2 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }));
-    return JSON.parse(execFileSync('unzip', ['-p', archive, 'plan.json'],
-      { encoding: 'utf8', timeout: 10000, maxBuffer: 1024 * 1024 }));
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+function readHistoryPlan(repository, run, jobs) {
+  const accounts = jobs.filter(job => job.name === 'accounts');
+  const job = accounts[0];
+  if (accounts.length !== 1 || job.status !== 'completed' || job.conclusion !== 'success'
+    || job.run_id !== run.id || !Number.isSafeInteger(job.id)) throw new Error('缺少唯一成功的历史规划作业');
+  // GitHub 的纯文本日志含终端控制码；仅在捕获的文本中读取计划，不显示原始日志。
+  const log = execFileSync('gh', ['api', `repos/${repository}/actions/jobs/${job.id}/logs`, '--allow-escape-sequences'],
+    { encoding: 'utf8', timeout: 30000, maxBuffer: 2 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  const lines = log.split(/\r?\n/).map(line => line.replace(/^\ufeff?\d{4}-\d\d-\d\dT\S+Z /, ''))
+    .filter(line => line.startsWith(planLogPrefix));
+  if (lines.length !== 1) throw new Error('历史规划日志缺少唯一计划');
+  return JSON.parse(lines[0].slice(planLogPrefix.length));
 }
 
 /**
  * 选当前 PR/分支同 workflow 最近的一轮；不能绕过较新的不完整历史去选旧成功结果。
  * @param current - 当前计划及精确作用域。
  * @param run - 当前 GitHub run。
- * @param api - 可替换的 API/产物读取器，便于离线故障验证。
+ * @param api - 可替换的 API/日志读取器，便于离线故障验证。
  */
 export function loadHistory(current, run, api = { request: githubJson, readPlan: readHistoryPlan }) {
   const prefix = `repos/${current.scope.repository}/actions`;
@@ -72,8 +69,8 @@ export function loadHistory(current, run, api = { request: githubJson, readPlan:
   const previous = candidates[0];
   if (!previous) return null;
   if (previous.status !== 'completed') throw new Error('上一轮仍未结束');
-  return { run: previous, plan: api.readPlan(current.scope.repository, previous, api.request),
-    jobs: githubJobs(`${prefix}/runs/${previous.id}`, api.request) };
+  const jobs = githubJobs(`${prefix}/runs/${previous.id}`, api.request);
+  return { run: previous, plan: api.readPlan(current.scope.repository, previous, jobs), jobs };
 }
 
 /**
@@ -90,7 +87,7 @@ export function githubJobs(endpoint, request = githubJson) {
 }
 
 /**
- * GitHub 元数据先按事件、分支及来源仓库隔离，产物中的 scope 再验证 PR。
+ * GitHub 元数据先按事件、分支及来源仓库隔离，计划中的 scope 再验证 PR。
  * @param item - 候选历史运行。
  * @param run - 当前运行。
  */
