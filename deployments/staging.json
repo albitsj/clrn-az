@@ -1,1 +1,7 @@
-{"environment":"staging","sha":"6c2c0d69856ff0a5063703d4eef194d1ed02311b","deployed_at":"2026-12-28T16:28:24Z","release_tag":"android-staging-100012601-6c2c0d69856f","release_repository":"albitsj/clrn-az"}
+{
+  "environment": "staging",
+  "sha": "02c357f9523c65a80235b2eb0ae4cecd3fe123d3",
+  "deployed_at": "2026-12-29T11:21:46Z",
+  "release_tag": "android-staging-100013001-02c357f9523c",
+  "release_repository": "albitsj/clrn-az"
+}
