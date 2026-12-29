@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import selectors
 import signal
+import subprocess
 import sys
 import tempfile
 import threading
@@ -47,6 +48,30 @@ class DiagnosticIOTests(unittest.TestCase):
         with patch('diagnostics_io.selectors.DefaultSelector', ReadySelector), \
                 patch('diagnostics_io.time', clock):
             return capture(command, log, timeout=1, stop=stop)
+
+    def test_public_output_and_retained_logs_hide_synthetic_login_values(self):
+        environment = {
+            **os.environ,
+            'VISUAL_PASSWORD': 'synthetic&password',
+            'VISUAL_USERNAME': 'synthetic-username',
+        }
+        diagnostic = str(Path(__file__).with_name('ci_diagnostics.py'))
+        sample = ('step: synthetic\x1b[1m-username\n'
+                  'step: synthetic&amp;password / synthetic%26password\n'
+                  'Authorization: Bearer synthetic-runtime-token\n'
+                  'offline diagnostic preserved')
+        command = 'printf "%s" "$1"; exit 23'
+        pipeline = 'bash -c "$1" bash "$2" 2>&1 | "$3" "$4" redact-output'
+        result = subprocess.run(['bash', '-o', 'pipefail', '-c', pipeline, 'bash',
+                                 command, sample, sys.executable, diagnostic],
+                                env=environment, capture_output=True, text=True, check=False, timeout=10)
+        self.assertEqual(result.returncode, 23)
+        log = BoundedLog(self.directory, 'sample', Redactor(environment))
+        log.write(sample)
+        for output in (result.stdout + result.stderr, self.contents()):
+            self.assertIn('offline diagnostic preserved', output)
+            self.assertNotIn('synthetic', output)
+            self.assertEqual(output.count('[REDACTED]'), 4)
 
     def test_ready_output_survives_deadline_before_first_read(self):
         code = self.capture_after_ready_deadline(

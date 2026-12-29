@@ -2,6 +2,7 @@
 
 import datetime
 import fcntl
+from html import escape
 import json
 import os
 from pathlib import Path
@@ -30,7 +31,7 @@ class Redactor:
                 for child in value:
                     collect(child)
             elif isinstance(value, str) and value:
-                values.update((value, quote(value, safe=''), json.dumps(value)[1:-1]))
+                values.update((value, quote(value, safe=''), json.dumps(value)[1:-1], escape(value)))
 
         for key, value in (os.environ if env is None else env).items():
             if re.search(r'PASSWORD|TOKEN|SECRET|CREDENTIAL|USERNAME|ACCOUNTS|API_KEY', key, re.I):
@@ -42,6 +43,7 @@ class Redactor:
         self.values = sorted(values, key=len, reverse=True)
 
     def redact(self, text):
+        text = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', text)
         for value in self.values:
             text = text.replace(value, '[REDACTED]')
         text = re.sub(r'(?i)(\b(?:input\s+(?:text|keyevent)|InputConnection|commitText|setText)\b).*',
@@ -101,12 +103,13 @@ def describe_group(process, report):
 class _CaptureOutput:
     """Share line framing between live reads and bounded shutdown recovery."""
 
-    def __init__(self, stream, report):
+    def __init__(self, stream, report, nonblocking=True):
         self.stream = stream
         self.report = report
         self.pending = b''
         self.discard = False
-        os.set_blocking(stream.fileno(), False)
+        if nonblocking:
+            os.set_blocking(stream.fileno(), False)
 
     def read(self):
         try:
@@ -139,6 +142,16 @@ class _CaptureOutput:
     def finish(self):
         if self.pending and not self.discard:
             self.report(self.pending.decode('utf-8', errors='replace'))
+
+
+def relay_redacted_output(source, destination):
+    """Relay public CI output through the same bounded framing and redactor as retained logs."""
+    redactor = Redactor()
+    output = _CaptureOutput(source, lambda line: print(redactor.redact(line), file=destination, flush=True),
+                            nonblocking=False)
+    while chunk := source.read1(65536):
+        output.consume(chunk)
+    output.finish()
 
 
 def _interrupted_status(process, deadline, timeout, stop, report, stop_status=0):
