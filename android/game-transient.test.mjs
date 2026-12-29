@@ -6,7 +6,54 @@ import { test } from 'node:test';
 import { PNG } from 'pngjs';
 
 const require = createRequire(import.meta.url);
+const { captureGame } = require('./game-capture.ts');
 const { capturePredictionResult, captureToast } = require('./game-transient.ts');
+
+/** 只替换设备边界，验证游戏截图入口的原生采集和触发调用顺序。
+ * @param waitForSampler - 当前 Toast 是否使用独立输入。
+ */
+async function toastOrder(waitForSampler) {
+  const order = [];
+  const expectedLookupText = waitForSampler ? '40' : undefined;
+  const tree = { bounds: { x: 0, y: 0, width: 720, height: 1280 }, children: [] };
+  let finish, token;
+  const device = { _connection: { /** 返回本次测试的原生通道。 */ toImpl: () => ({
+    /** 采集必须等待触发，旧路径触发后可立即返回。
+     * @param method - 原生驱动方法。
+     * @param parameters - 采集提示与随机标记。
+     */
+    _send: async (method, parameters) => {
+      if (method === 'tree') return tree;
+      assert.equal(method, 'transientFrames');
+      assert.equal(parameters.resource, 'toastText1');
+      assert.equal(parameters.toastExpectedText, expectedLookupText);
+      token = parameters.readyToken;
+      order.push('采集');
+      if (order.includes('触发')) return [];
+      return new Promise(resolve => { finish = resolve; });
+    },
+  }) }, /** 返回本轮就绪标记。 */ shell: async () => Buffer.from(token) };
+  /** 记录一次提示触发并让采集返回。 */
+  const trigger = async () => { order.push('触发'); finish?.([]); return '40'; };
+  const input = waitForSampler ? {
+    expectedText: '　40　',
+    /** 在背景检查结束后准备独立输入。 */
+    prepareForSampler: async () => { order.push('准备输入'); return trigger; },
+  } : trigger;
+  const info = { /** 记录背景树附件，确认准备输入没有早于背景检查。
+     * @param name - 附件名。
+     */ attach: async name => {
+    if (name.endsWith('-native-tree')) order.push('背景');
+  } };
+  await assert.rejects(captureGame(device, '提示', info, 'toastText1', undefined, [], input),
+    /提示可见时必须采集至少两帧真实屏幕/);
+  return order;
+}
+
+test('已准备的独立输入先启动采集，普通 Toast 保持先触发再采集', async () => {
+  assert.deepEqual(await toastOrder(true), ['背景', '准备输入', '采集', '触发']);
+  assert.deepEqual(await toastOrder(false), ['背景', '触发', '采集']);
+});
 
 test('预测结果先开始原生采集再发送事件，缺少真实提示帧时仍然失败', async () => {
   const order = [];
@@ -20,6 +67,7 @@ test('预测结果先开始原生采集再发送事件，缺少真实提示帧�
     _send: (method, parameters) => {
       assert.equal(method, 'transientFrames');
       assert.equal(parameters.resource, 'bet-next-hand-result-amount');
+      assert.equal(parameters.toastExpectedText, undefined);
       token = parameters.readyToken;
       order.push('开始采集');
       return new Promise(resolve => { finish = resolve; });
