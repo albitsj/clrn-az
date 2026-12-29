@@ -1,6 +1,7 @@
 import { collectAuthDiagnostics } from './support/auth-diagnostics';
 import { test } from '@playwright/test';
 import type { AndroidDevice } from 'playwright';
+import { waitAbsent } from '../native-state';
 import { artifacts, compareScreenshot, launchApplication, waitForHall } from '../device';
 
 // 所有操作都通过 APK 的真实原生界面完成，不依赖应用源码或浏览器 DOM。
@@ -15,7 +16,7 @@ test('Android Staging 登录与找回密码页面视觉回归', async ({}, testI
     await device.tap({ res: 'settings-tab' });
     await device.tap({ res: 'sign-in-button' });
     await device.wait({ res: 'username-or-email-sign-in-button' });
-    await device.wait({ res: 'username-or-email-recommended-badge' }, { state: 'gone' });
+    await waitAbsent(device, { res: 'username-or-email-recommended-badge' });
     await device.wait({ res: 'separator-with-or-text', text: 'or' });
     await compareScreenshot(device, 'login-welcome', testInfo);
 
