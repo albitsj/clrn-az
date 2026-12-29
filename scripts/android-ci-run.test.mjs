@@ -91,17 +91,22 @@ test('真实 CLI 三轮修复：35 → 优先 1 失败且余项未启动 → 优
     const plan = JSON.parse(readFileSync(planPath, 'utf8'));
     assert.equal(plan.sha, `head-${number}`);
     assert.equal(plan.checkoutSha, `merge-${number}`);
+    assert.ok(plan.full.every(item => !Object.hasOwn(item, 'account')));
+    const matrix = readFileSync(join(root, 'outputs'), 'utf8').split('\n').find(line => line.startsWith('matrix='));
+    assert.ok(JSON.parse(matrix.slice('matrix='.length)).include.every(item => item.account));
     assert.equal(plan.priority.length, number === 1 ? 0 : 1);
     assert.equal(plan.remaining.length, number === 1 ? 35 : 34);
     const jobs = runJobs(plan, number < 3);
     routes[`${prefix}/runs/${number}/jobs?filter=all&per_page=100&page=1`] = { json: { jobs } };
     writeFileSync(join(root, 'routes.json'), JSON.stringify(routes));
     const needs = phaseResults(number);
+    needs.accounts.outputs = { matrix: 'synthetic-account-marker' };
     const completed = spawnSync(process.execPath, ['scripts/android-ci-run.mjs', 'complete'], {
       cwd: root, encoding: 'utf8', env: { ...env, CI_ANDROID_NEEDS: JSON.stringify(needs) } });
     assert.equal(completed.status, number === 3 ? 0 : 1, completed.stderr);
     const results = JSON.parse(readFileSync(join(root, '.ttyctl/android-ci/results.json'), 'utf8'));
     assert.equal(results.success, number === 3);
+    assert.deepEqual(results.needs.accounts, { result: needs.accounts.result });
     if (number === 2) assert.equal(jobs.length, 1);
     const archive = join(root, `plan-${number}.zip`);
     execFileSync('zip', ['-j', archive, planPath], { stdio: 'pipe' });

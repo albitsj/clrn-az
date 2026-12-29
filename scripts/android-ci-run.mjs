@@ -77,7 +77,9 @@ function planRun() {
   if (process.env.CI_ANDROID_FULL === 'true') fallback = '手动强制全量执行';
   const plan = schedulePlan(current, history);
   if (fallback) plan.reason = fallback;
-  writeFileSync(`${directory}/plan.json`, `${JSON.stringify(plan, null, 2)}\n`);
+  // 上传的计划只需稳定分片身份；账号分配只交给实际调度。
+  const publicFull = plan.full.map(item => { const copy = { ...item }; delete copy.account; return copy; });
+  writeFileSync(`${directory}/plan.json`, `${JSON.stringify({ ...plan, full: publicFull }, null, 2)}\n`);
   const outputs = { matrix: { include: plan.full }, 'merge-gate': String(isMergeGate()), 'scope-name': scopeName(plan) };
   for (const stage of ['priority', 'remaining']) {
     outputs[stage] = { include: plan.full.filter(item => plan[stage].includes(shardId(item))) };
@@ -183,7 +185,10 @@ async function completeRun() {
   report += `阶段结论：${Object.entries(needs).map(([name, value]) => `${name}=${value.result}`).join(', ')}\n\n`;
   if (run) report += phaseSummary(plan, snapshot.jobs, run);
   summary(report);
-  writeFileSync(`${directory}/results.json`, `${JSON.stringify({ runId, sha: plan.sha, success: !failure, needs, jobs: snapshot.jobs }, null, 2)}\n`);
+  // 依赖输出含调度矩阵；结果制品只保留供排查的阶段结论。
+  const phaseResults = Object.fromEntries(Object.entries(needs).map(([name, value]) => [name, { result: value.result }]));
+  writeFileSync(`${directory}/results.json`, `${JSON.stringify({ runId, sha: plan.sha, success: !failure,
+    needs: phaseResults, jobs: snapshot.jobs }, null, 2)}\n`);
   if (failure) throw new Error('当前提交的 Android 完整回归未通过');
 }
 
