@@ -3,7 +3,7 @@ import { setTimeout } from 'node:timers/promises';
 import { androidAccountMatrix } from './ci-accounts.mjs';
 import { PendingJobsError, planSignature, schedulePlan, shardId, verifyCompletion } from './android-ci-policy.mjs';
 import { scopedMatrix } from './android-ci-scope.mjs';
-import { githubJson, githubJobs, loadHistory } from './android-ci-github.mjs';
+import { githubJson, githubJobs, loadHistory, planLogPrefix } from './android-ci-github.mjs';
 
 const directory = '.ttyctl/android-ci';
 const repository = process.env.GITHUB_REPOSITORY;
@@ -11,7 +11,7 @@ const runId = process.env.GITHUB_RUN_ID;
 const runEndpoint = `repos/${repository}/actions/runs/${runId}`;
 
 /**
- * 摘要写入 GitHub UI，同时保存在调度诊断产物中。
+ * 摘要写入 GitHub UI，同时保存在本轮本地诊断中。
  * @param content - 不含凭据的 Markdown。
  */
 function summary(content) {
@@ -72,7 +72,7 @@ function planRun() {
     if (process.env.CI_ANDROID_FULL !== 'true') history = loadHistory(current, run);
   } catch {
     // gh 错误可能包含临时下载地址；不把原始 stderr 写入公开摘要。
-    fallback = '历史 API 或计划产物不可用，完整执行当前计划';
+    fallback = '历史 API 或规划日志不可用，完整执行当前计划';
   }
   if (process.env.CI_ANDROID_FULL === 'true') fallback = '手动强制全量执行';
   const plan = schedulePlan(current, history);
@@ -86,6 +86,9 @@ function planRun() {
   for (const [key, value] of Object.entries(outputs)) {
     appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${typeof value === 'string' ? value : JSON.stringify(value)}\n`);
   }
+  const encodedPlan = JSON.stringify(plan);
+  appendFileSync(process.env.GITHUB_OUTPUT, `plan=${encodedPlan}\n`);
+  console.log(`${planLogPrefix}${encodedPlan}`);
   summary(planSummary(plan));
 }
 
@@ -127,7 +130,7 @@ function phaseSummary(plan, jobs, run) {
 }
 
 /**
- * 分页及网络等待共用截止时间，给门禁写入诊断和上传产物留出时间。
+ * 分页及网络等待共用截止时间，给门禁写入诊断留出时间。
  * @param endpoint - 本轮 Jobs API 分页地址。
  * @param deadline - 单调时钟上的同步截止时间。
  */
@@ -162,7 +165,8 @@ async function waitForCompletion(plan, needs, run, snapshot) {
 
 /** 无条件运行的总门禁，任何缺失、取消、失败、意外跳过均不能放行。 */
 async function completeRun() {
-  const plan = JSON.parse(readFileSync(`${directory}/plan.json`, 'utf8'));
+  if (!process.env.CI_ANDROID_PLAN) throw new Error('当前运行缺少 accounts 作业的计划输出');
+  const plan = JSON.parse(process.env.CI_ANDROID_PLAN);
   const needs = JSON.parse(process.env.CI_ANDROID_NEEDS);
   let report = planSummary(plan);
   const snapshot = { jobs: [] };

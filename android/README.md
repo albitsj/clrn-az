@@ -85,7 +85,7 @@ node android/download-release.mjs
 ANDROID_SERIAL=emulator-5554 ANDROID_GROUP=guest ANDROID_LOCALE=en node scripts/with-test-account.mjs -- node android/run-visual.mjs
 ```
 
-下载器只读取当前提交的 `deployments/staging.json`，按其中的 `release_repository` 和 `release_tag` 下载 `android-staging.apk`。旧记录缺少 `release_repository` 时，从原 `kevinanew/clrn` 下载。下载后核对构建环境、应用标识、完整应用提交、架构、附件大小和 SHA-256。安装前再次核对 APK 及来源仓库，部署记录切换仓库时必须重新下载。安装后检查版本。指定 Release 缺少附件会直接失败。每次报告附带 `build-info.json`，用于确认实际测试的应用提交。
+下载器只读取当前提交的 `deployments/staging.json`，按其中的 `release_repository` 和 `release_tag` 下载 `android-staging.apk`。旧记录缺少 `release_repository` 时，从原 `kevinanew/clrn` 下载。下载后核对构建环境、应用标识、完整应用提交、架构、附件大小和 SHA-256。安装前再次核对 APK 及来源仓库，部署记录切换仓库时必须重新下载。安装后检查版本。指定 Release 缺少附件会直接失败。每个 CI 分片日志记录实际测试的应用提交、Release 标签与 APK 摘要。
 
 发布信息查询与附件下载遇到连接中断、域名解析失败、超时或 HTTP 408/500/502/503/504 时，分别等待 3、6、12、24、30 秒，最多尝试六次。两个附件串行下载，已完成的文件保留，失败附件重试时覆盖不完整文件；日志隐藏带签名的下载地址。认证、权限、附件缺失及最终完整性校验失败仍直接报错，不启动视觉测试。
 
@@ -99,7 +99,7 @@ ANDROID_SERIAL=emulator-5554 ANDROID_GROUP=guest ANDROID_LOCALE=en node scripts/
 
 定时任务和网页手动入口要求本仓库默认分支为 master。APK 发布、下载及 JSON 的 push 触发不依赖默认分支。
 
-比较失败时，从工作流产物下载 HTML 报告、实际图、预期图和差异图。附件保留 14 天，不重复上传完整 APK。缺失基准会失败，不会自动接受新截图。
+比较失败时，先查看分片日志中的断言、应用提交、APK 摘要与诊断。若需逐图查看，在相同提交、Release 和模拟器配置下重跑对应比较，查看工作目录中的 `android/playwright-report/` 和 `android/test-results/`。缺失基准会失败，更新基准需要人工审查。
 
 ## 更新基准
 
@@ -264,14 +264,20 @@ ESLint/Ruff 检查。仅主动运行本次相关测试；PR 自动触发的全�
 
 拼三张三语全部 78 张基准来自 [reference 38673980189](https://github.com/kevinanew/clrn/actions/runs/38673980189)，使用 [APK 7235](https://github.com/kevinanew/clrn/releases/tag/android-staging-7235-72d60d0080df)，六个场景全部通过且已审查。三语独立 compare [38676799300](https://github.com/kevinanew/clrn/actions/runs/38676799300) 全部通过。
 
-通过 GitHub CLI 在部署记录已固定的分支上生成候选基准：
+需要审查候选基准时，在独立工作树检出目标提交，按部署记录下载 Release APK，
+并使用与 CI 一致的 Linux x86_64 主机和 Android API 35 Google APIs 专用模拟器。
+固定 CI 使用的 Playwright 版本和原生驱动，按目标分片设置 `ANDROID_GROUP`、`ANDROID_LOCALE`，
+有定向场景时同步设置 `ANDROID_FILTER` 及 `ANDROID_SHARD_FILTER`。使用本机独占测试账号，显式生成目标语言的正式候选路径：
 
 ```sh
-gh workflow run android-visual.yml --repo albitsj/clrn-az \
-  --ref master -f mode=reference
+node android/download-release.mjs
+node scripts/with-test-account.mjs -- env GITHUB_ACTIONS=true ANDROID_SERIAL=emulator-5554 \
+  ANDROID_GROUP=guest ANDROID_LOCALE=en ANDROID_VISUAL_MODE=reference node android/run-visual.mjs
 ```
 
-在 PR 验证期间，将 `--ref master` 替换为 PR 分支。工作流至少运行过一次后可通过 CLI 指定分支；Actions 网页中的手动运行入口还要求工作流存在于默认分支。成功后下载 `android-staging-reference-*` 产物，审查图片，再将 PNG 放回 `android/snapshots/android-35-x86_64-720x1280-<locale>/`，通过 PR 更新。reference 仅生成候选基准，不代表比较通过。
+逐张审查 `android/snapshots/android-35-x86_64-720x1280-<locale>/` 中的目标 PNG，
+提交审查通过的基准并重新运行正式比较。GitHub 手动 `reference` 模式仍可验证采集，
+工作流仅记录结果。reference 成功表示候选图已生成，随后须在 compare 模式核对。
 
 本机调试可显式生成参考图，保存在被 Git 忽略的 `android/snapshots/local/`，不覆盖 CI 正式基准：
 
@@ -291,11 +297,11 @@ ANDROID_SERIAL=emulator-5554 ANDROID_VISUAL_MODE=reference node scripts/with-tes
 
 Android CI 在初始化前启动独立诊断采集器，持续保存 logcat、ADB daemon 日志和模拟器标准输出，同时每 10 秒采集设备连接、进程、主机内存、磁盘和负载。设备探测各自最多等待 5 秒，单项失败会记录退出码或超时原因，其他采集继续；logcat 断连后重新订阅，测试清空设备日志不会删除已保存的主机日志。模拟器启动前安装临时 SDK 包装器，在 `adb emu kill` 前完成最终采集，测试退出码与模拟器清理退出码分别记录；任务结束后恢复 SDK 可执行文件。测试、代理退出和临时证书清理的错误也分别保留。
 
-每个日志流最多保留 2 MiB（当前文件及一个轮转文件合计），七个流共最多 14 MiB。日志写入前使用 CI 账号池、用户名、密码和令牌进行脱敏，并过滤常见凭据字段和输入操作；不采集进程参数、环境变量或 ADB 数据包追踪。诊断文件位于 `android/artifacts/diagnostics/`，附件名称包含业务组、语言、分片、运行 ID 和重试次数，成功或失败均上传，保留 7 天。`lifecycle.log` 关联运行信息及阶段，`cleanup.log` 记录模拟器清理结果；长期运行超过容量时会淘汰最旧日志。
+每个日志流最多保留 2 MiB（当前文件及一个轮转文件合计），七个流共最多 14 MiB。日志写入前使用 CI 账号池、用户名、密码和令牌进行脱敏，并过滤常见凭据字段和输入操作；不采集进程参数、环境变量或 ADB 数据包追踪。采集文件位于 runner 工作目录的 `android/artifacts/diagnostics/`。job 日志展示最近的脱敏生命周期及清理记录。`lifecycle.log` 关联运行信息及阶段，`cleanup.log` 记录模拟器清理结果；长期运行超过容量时会淘汰最旧日志。
 
 模拟器包装器释放 action 的标准输入输出，模拟器日志继续写入脱敏文件。主进程退出后，输出管道最多再等 2 秒；`adb emu kill` 最多 10 秒，随后模拟器最多再等 10 秒，包装器最多等 15 秒，诊断采集器最多等 10 秒。测试进程使用独立进程组；正常退出后清理残留子进程，取消时转入同一清理流程，TERM 后最多等 2 秒再 KILL。超时记录阶段及 PID、PPID、PGID、状态和程序名，不记录参数或环境变量。
 
-原始测试结果写入 `test.exit` 和 `lifecycle.log`；模拟器退出写入 `emulator.exit`。强制终止或未知清理异常设置 `cleanup-failed`，最终清理步骤据此失败，避免上游 action 忽略 `emu kill` 错误后误报成功；测试失败码不被清理错误替换。最终清理步骤最多 2 分钟，模拟器 action 最多 110 分钟，为 job 的 120 分钟上限预留诊断和附件上传时间。
+原始测试结果写入 `test.exit` 和 `lifecycle.log`；模拟器退出写入 `emulator.exit`。强制终止或未知清理异常设置 `cleanup-failed`，最终清理步骤据此失败，避免上游 action 忽略 `emu kill` 错误后误报成功；测试失败码不被清理错误替换。最终清理步骤最多 2 分钟，模拟器 action 最多 110 分钟，为 job 的 120 分钟上限预留清理和诊断时间。
 
 `Android diagnostics smoke` 在真实 API 35 模拟器上独立验证正常运行、测试失败、取消信号、初始化失败、模拟器不响应及子进程持有输出管道；也保留 adbd 重连和脱敏哨兵检查。验证 action 和清理步骤的实际 outcome、进程退出及日志，写入 `smoke-validation.json`；后续任务使用同一个独立账号槽位锁，验证锁已释放，不占用业务测试账号。定向本机回归为 `PYTHONPATH=android python3 -m unittest test_ci_diagnostics test_diagnostics_io test_diagnostics_lifecycle`，不依赖 Android SDK。
 

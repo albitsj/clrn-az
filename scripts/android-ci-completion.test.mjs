@@ -68,14 +68,13 @@ syncBuiltinESMExports();
  */
 function complete(fixture, snapshots) {
   const { root, run, plan, needs } = fixture;
-  writeFileSync(join(root, '.ttyctl/android-ci/plan.json'), JSON.stringify(plan));
   writeFileSync(join(root, 'routes.json'), JSON.stringify({ run, snapshots }));
   writeFileSync(join(root, 'queries'), '0');
   writeFileSync(join(root, 'elapsed'), '0');
   const result = spawnSync(process.execPath, ['--import', './clock.mjs', 'scripts/android-ci-run.mjs', 'complete'], {
     cwd: root, encoding: 'utf8', timeout: 30000,
     env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, GITHUB_REPOSITORY: 'owner/repo',
-      GITHUB_RUN_ID: '2', GITHUB_SHA: 'current-merge', CI_ANDROID_NEEDS: JSON.stringify(needs),
+      GITHUB_RUN_ID: '2', GITHUB_SHA: 'current-merge', CI_ANDROID_PLAN: JSON.stringify(plan), CI_ANDROID_NEEDS: JSON.stringify(needs),
       GITHUB_STEP_SUMMARY: join(root, 'step-summary') },
   });
   assert.ifError(result.error);

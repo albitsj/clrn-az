@@ -94,6 +94,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       merge-gate: ${{ steps.plan.outputs.merge-gate }}
       scope-name: ${{ steps.plan.outputs.scope-name }}
+      plan: ${{ steps.plan.outputs.plan }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -109,16 +110,10 @@ jobs:
           CI_ANDROID_FILTER: ${{ inputs.filter || '' }}
           CI_ANDROID_MODE: ${{ inputs.mode || 'compare' }}
         run: node scripts/android-ci-run.mjs plan
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-ci-plan
-          include-hidden-files: true
-          overwrite: true
-          path: .ttyctl/android-ci/plan.json
-          retention-days: 14
-          if-no-files-found: error
   apk:
     needs: scope
+    outputs:
+      sha256: ${{ steps.identity.outputs.sha256 }}
     timeout-minutes: 30
     if: >-
       needs.scope.outputs.run-visual == 'true' &&
@@ -134,12 +129,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node android/download-release.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-visual-apk
-          path: android/artifacts/current/
-          retention-days: 1
-          if-no-files-found: error
+      - name: 记录本轮 APK 的 SHA-256
+        id: identity
+        run: |
+          node --input-type=module -e '
+            import { readVerifiedBuild } from "./android/release.mjs";
+            const build = await readVerifiedBuild("android/artifacts/current");
+            console.log("sha256=" + build.package.sha256);
+          ' >> "$GITHUB_OUTPUT"
   driver:
     needs: scope
     if: >-
@@ -186,14 +183,6 @@ jobs:
           test -s .ttyctl/android-driver/android-driver-target.apk
           test -s .ttyctl/android-driver/android-driver.apk
           node -e 'const source = require("./.ttyctl/android-driver/source.json"); if (source.revision !== "39e3553a4f283a41134d75d7e404484bd9e6865a" || source.patch !== 12) process.exit(1)'
-      - name: 保存固定原生驱动
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-visual-driver
-          path: .ttyctl/android-driver/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
   priority:
     needs: [accounts, driver, apk]
     name: Android priority (${{ matrix.label }})
@@ -229,6 +218,8 @@ jobs:
         with:
           accounts: ${{ secrets.CLRN_CI_TEST_ACCOUNTS_V2 }}
           testing-token: ${{ secrets.TESTING_API_TOKEN }}
+          release-token: ${{ github.token }}
+          apk-sha256: ${{ needs.apk.outputs.sha256 }}
   remaining:
     needs: [accounts, driver, apk, priority]
     name: Android remaining (${{ matrix.label }})
@@ -268,6 +259,8 @@ jobs:
         with:
           accounts: ${{ secrets.CLRN_CI_TEST_ACCOUNTS_V2 }}
           testing-token: ${{ secrets.TESTING_API_TOKEN }}
+          release-token: ${{ github.token }}
+          apk-sha256: ${{ needs.apk.outputs.sha256 }}
   complete:
     name: ${{ needs.accounts.outputs.scope-name == 'scoped' && 'Android scoped regression' || (needs.accounts.outputs.merge-gate != 'false' && 'Android full regression' || 'Android diagnostic regression') }}
     timeout-minutes: 15
@@ -279,22 +272,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - uses: actions/download-artifact@v4
-        with:
-          name: android-ci-plan
-          path: .ttyctl/android-ci
       - name: 验证当前提交完整覆盖并记录阶段结果
         env:
           GH_TOKEN: ${{ github.token }}
+          CI_ANDROID_PLAN: ${{ needs.accounts.outputs.plan }}
           CI_ANDROID_NEEDS: ${{ toJSON(needs) }}
         run: node scripts/android-ci-run.mjs complete
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: android-ci-results-${{ github.run_attempt }}
-          include-hidden-files: true
-          path: .ttyctl/android-ci/
-          retention-days: 14
   # 保留已有 required-check 名称；跳过的重型阶段不能替代当前提交全量成功。
   visual:
     name: ${{ needs.accounts.outputs.merge-gate != 'false' && 'Android' || 'Android diagnostic' }} (${{ matrix.label }})
